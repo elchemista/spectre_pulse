@@ -30,7 +30,6 @@ defmodule Spectre.Pulse do
   alias Spectre.Pulse.DSL
   alias Spectre.Pulse.Envelope
   alias Spectre.Pulse.Error
-  alias Spectre.Pulse.Executor
   alias Spectre.Pulse.Inbound
   alias Spectre.Pulse.Monitoring
   alias Spectre.Pulse.Network
@@ -250,7 +249,7 @@ defmodule Spectre.Pulse do
   def runtime_info(agent, subject, opts \\ []), do: RuntimeInfo.fetch(agent, subject, opts)
 
   @doc """
-  Returns current, bounded Work and Vigil views for one Agent Instance.
+  Returns current, bounded Activity views for one Agent Instance.
 
   Trusted host code may call this directly. Transport integrations serving a
   remote Studio must pass `connection: connection_id`; Pulse then requires the
@@ -267,29 +266,10 @@ defmodule Spectre.Pulse do
   def monitoring_subscriptions(connection_id \\ :all),
     do: Monitoring.subscriptions(connection_id)
 
-  @doc "Returns active near-realtime Work and Vigil subscriptions known to Pulse."
+  @doc "Returns active near-realtime Activity subscriptions known to Pulse."
   @spec operation_monitoring_subscriptions(term() | :all) :: [map()]
   def operation_monitoring_subscriptions(connection_id \\ :all),
     do: Monitoring.operation_subscriptions(connection_id)
-
-  @doc """
-  Executes a pending Pulse effect through the canonical Spectre boundary.
-
-  This is a thin alias for existing callers. New code can call
-  `Spectre.execute/3` directly.
-  """
-  @spec execute(module(), Spectre.Result.t(), keyword()) ::
-          {:ok, Spectre.Result.t()} | {:error, term()}
-  defdelegate execute(agent, result, opts \\ []), to: Executor
-
-  @doc """
-  Executes the Pulse effect selected by a turn through the canonical boundary.
-
-  This is a thin alias for existing callers.
-  """
-  @spec execute_turn(Spectre.Turn.t(), keyword()) ::
-          {:ok, Spectre.Turn.t()} | {:error, term()}
-  defdelegate execute_turn(turn, opts \\ []), to: Executor
 
   @doc "Returns the Agent's static contacts, optionally merged with state contacts."
   @spec contacts(module() | Context.t() | {module(), State.t()}) ::

@@ -10,7 +10,7 @@ end
 defmodule Spectre.Pulse.RuntimeInfoTest do
   use ExUnit.Case, async: false
 
-  alias Spectre.Instance.Ref
+  alias Spectre.Server.Ref
   alias Spectre.Pulse
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.ConnectionRegistry

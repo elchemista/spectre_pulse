@@ -12,8 +12,6 @@ defmodule Spectre.Pulse.Studio do
   `spectre.studio/1` profile does not grant access by itself.
   """
 
-  alias Spectre.Morph
-  alias Spectre.Morph.Change
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.Codec.JSON
   alias Spectre.Pulse.Connection
@@ -24,7 +22,6 @@ defmodule Spectre.Pulse.Studio do
   alias Spectre.Pulse.Receipt
   alias Spectre.Router.SemanticCache
   alias Spectre.Router.SemanticCache.Learned.Rows
-  alias Spectre.Runtime.Persistence
 
   @cache_examples "studio.semantic_cache.examples"
   @cache_update "studio.semantic_cache.update"
@@ -39,11 +36,10 @@ defmodule Spectre.Pulse.Studio do
     @cache_update => "agent.semantic_cache.write",
     @cache_verify => "agent.semantic_cache.promote",
     @journal_turns => "ledger.read",
-    @skills_list => "spectre.skill.read",
-    @morph_propose => "spectre.morph.propose"
+    @skills_list => "spectre.skill.read"
   }
 
-  @reserved_operations [@skill_mount]
+  @reserved_operations [@skill_mount, @morph_propose]
 
   @default_cache_examples 5_000
   @max_cache_examples 5_000
@@ -206,26 +202,20 @@ defmodule Spectre.Pulse.Studio do
   defp execute(@cache_verify, _agent, _data, _connection),
     do: {:error, :invalid_example_id}
 
-  defp execute(@journal_turns, agent, data, _connection) when is_map(data) do
+  defp execute(@journal_turns, agent, data, connection) when is_map(data) do
     with {:ok, subject} <- required_text(data, "subject"),
-         {:ok, state} <-
-           Persistence.load_state(agent, Spectre.Input.new(""), conversation_id: subject) do
-      limit = bounded_limit(Map.get(data, "limit"), @max_turns)
-
-      history =
-        state.data
-        |> Map.get(:chat_history, Map.get(state.data, "chat_history", []))
-        |> history()
-
-      turns = history |> Enum.take(-limit) |> Enum.map(&turn/1)
-
-      {:ok,
-       %{
-         "subject" => subject,
-         "revision" => state.revision,
-         "turns" => turns,
-         "count" => length(turns)
-       }}
+         {:ok, target} <-
+           InstanceTarget.resolve(
+             agent,
+             subject,
+             connection.id,
+             Spectre.Server.Registry,
+             Map.fetch!(@operations, @journal_turns),
+             :studio
+           ),
+         {:ok, diagnostics} <-
+           Spectre.Server.inspect(target.pid, limit: bounded_limit(data["limit"], @max_turns)) do
+      {:ok, %{"subject" => subject, "diagnostics" => diagnostics}}
     end
   end
 
@@ -241,67 +231,6 @@ defmodule Spectre.Pulse.Studio do
        }}
     end
   end
-
-  defp execute(@morph_propose, agent, data, connection) when is_map(data) do
-    with {:ok, subject} <- required_text(data, "subject"),
-         {:ok, actor} <- required_text(data, "by"),
-         {:ok, reason} <- required_text(data, "reason"),
-         {:ok, mount_id} <- required_text(data, "mount_id"),
-         {:ok, match} <- required_text(data, "match"),
-         {:ok, reply} <- required_text(data, "reply"),
-         {:ok, target} <-
-           InstanceTarget.resolve(
-             agent,
-             subject,
-             connection.id,
-             Spectre.Instance.Registry,
-             Map.fetch!(@operations, @morph_propose),
-             :studio
-           ) do
-      change =
-        target.pid
-        |> Morph.change(by: actor, reason: reason)
-        |> put_morph_operation(Map.get(data, "action"), mount_id, data, match, reply)
-        |> Morph.evaluate()
-
-      morph_result(change)
-    end
-  end
-
-  defp execute(@morph_propose, _agent, _data, _connection),
-    do: {:error, :invalid_morph_request}
-
-  @spec put_morph_operation(Change.t(), term(), String.t(), map(), String.t(), String.t()) ::
-          Change.t()
-  defp put_morph_operation(change, "replace", mount_id, data, match, reply) do
-    Morph.replace_skill(change, mount_id, morph_opts(data, match, reply))
-  end
-
-  defp put_morph_operation(change, _action, mount_id, data, match, reply) do
-    Morph.mount_skill(change, mount_id, morph_opts(data, match, reply))
-  end
-
-  @spec morph_opts(map(), String.t(), String.t()) :: keyword()
-  defp morph_opts(data, match, reply) do
-    [match: match, reply: reply]
-    |> put_optional(:scopes, string_list(Map.get(data, "scopes")))
-    |> put_optional(:token_cap, positive_integer(Map.get(data, "token_cap")))
-  end
-
-  @spec morph_result(Change.t()) :: {:ok, map()} | {:error, term()}
-  defp morph_result(%Change{error: nil} = change) do
-    {:ok,
-     %{
-       "state" => Atom.to_string(change.state),
-       "candidate_ref" => wire_value(change.ref),
-       "mount_ids" => change.mount_ids,
-       "operation_count" => length(change.operations),
-       "approved" => change.state == :approved,
-       "activated" => false
-     }}
-  end
-
-  defp morph_result(%Change{error: error}), do: {:error, error}
 
   @spec response(Envelope.t(), String.t(), {:ok, map()} | {:error, term()}) ::
           {:ok, Envelope.t()} | {:error, Error.t()}
@@ -472,19 +401,6 @@ defmodule Spectre.Pulse.Studio do
   defp put_update_attr(attrs, _key, nil), do: attrs
   defp put_update_attr(attrs, key, value), do: Map.put(attrs, key, value)
 
-  @spec turn(term()) :: map()
-  defp turn(entry) when is_map(entry) do
-    %{
-      "at" => wire_value(Map.get(entry, :at, Map.get(entry, "at"))),
-      "user" => bounded_text(Map.get(entry, :user, Map.get(entry, "user"))),
-      "assistant" => bounded_text(Map.get(entry, :assistant, Map.get(entry, "assistant"))),
-      "route" => wire_value(Map.get(entry, :route, Map.get(entry, "route"))),
-      "events" => entry |> Map.get(:events, Map.get(entry, "events", [])) |> string_list()
-    }
-  end
-
-  defp turn(_entry), do: %{}
-
   @spec skill(Spectre.Skill.Mount.t()) :: map()
   defp skill(mount) do
     %{
@@ -518,24 +434,6 @@ defmodule Spectre.Pulse.Studio do
     do: String.slice(value, 0, @max_text_graphemes)
 
   defp bounded_text(_value), do: nil
-
-  @spec history(term()) :: list()
-  defp history(value) when is_list(value), do: value
-  defp history(_value), do: []
-
-  @spec string_list(term()) :: [String.t()]
-  defp string_list(values) when is_list(values),
-    do: values |> Enum.map(&wire_value/1) |> Enum.filter(&is_binary/1)
-
-  defp string_list(_values), do: []
-
-  @spec positive_integer(term()) :: pos_integer() | nil
-  defp positive_integer(value) when is_integer(value) and value > 0, do: value
-  defp positive_integer(_value), do: nil
-
-  @spec put_optional(keyword(), atom(), term()) :: keyword()
-  defp put_optional(opts, _key, value) when value in [nil, []], do: opts
-  defp put_optional(opts, key, value), do: Keyword.put(opts, key, value)
 
   @spec wire_value(term()) :: term()
   defp wire_value(%DateTime{} = value), do: DateTime.to_iso8601(value)

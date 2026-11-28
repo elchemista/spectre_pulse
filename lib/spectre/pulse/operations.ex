@@ -1,14 +1,12 @@
 defmodule Spectre.Pulse.Operations do
   @moduledoc """
-  Read-only Work and Vigil observability for a live Agent Instance.
+  Read-only Activity observability for a live AgentServer.
 
-  Pulse reads only `Spectre.Operation.View` projections. It does not inspect
-  canonical Instance state, own operational history, or bypass a Definition's
-  publication policy. Remote callers require the `agent.operations.read`
-  scope and access to the Agent on their authenticated connection.
+  Pulse reads Activity identities through `Spectre.Server.activities/2`. The sampling
+  process must be the Server consumer or an authorized submitter. Remote callers
+  also need the `agent.operations.read` scope and access to the exposed Agent.
   """
 
-  alias Spectre.Operation.View, as: OperationView
   alias Spectre.Pulse.Error
   alias Spectre.Pulse.InstanceTarget
   alias Spectre.Pulse.Operations.Request
@@ -18,15 +16,15 @@ defmodule Spectre.Pulse.Operations do
 
   @type target :: module() | Spectre.AgentRef.t() | String.t()
 
-  @doc "Returns the authorization scope required to list Work and Vigil views."
+  @doc "Returns the authorization scope required to list Activity views."
   @spec scope() :: String.t()
   def scope, do: @scope
 
   @doc """
-  Returns bounded, transport-safe Work and Vigil views for one Agent Instance.
+  Returns bounded, transport-safe Activity views for one AgentServer.
 
-  Terminal loops are excluded by default. Use `include_terminal: true` to
-  include them, or `kinds: [:work]` / `kinds: [:vigil]` to narrow the result.
+  Terminal Activities are excluded by default. Use `include_terminal: true` to
+  include them, or `kinds: [:activity]` to narrow the result.
   """
   @spec list(target(), term(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def list(target, subject, opts \\ []) do
@@ -54,15 +52,15 @@ defmodule Spectre.Pulse.Operations do
     :exit, _reason -> {:error, Error.not_sent(:routing, :agent_instance_unavailable)}
   end
 
-  @spec fetch_views(pid()) :: {:ok, [OperationView.t()]} | {:error, Error.t()}
+  @spec fetch_views(pid()) :: {:ok, [Spectre.Server.activity_identity()]} | {:error, Error.t()}
   defp fetch_views(instance) do
-    case Spectre.loops(instance) do
+    case Spectre.Server.activities(instance) do
       {:ok, views} when is_list(views) -> {:ok, views}
       {:error, reason} -> {:error, Error.not_sent(:inbound, {:operations_unavailable, reason})}
     end
   end
 
-  @spec snapshot(InstanceTarget.t(), [OperationView.t()], Request.t()) :: map()
+  @spec snapshot(InstanceTarget.t(), [Spectre.Server.activity_identity()], Request.t()) :: map()
   defp snapshot(target, views, request) do
     selected = Enum.filter(views, &selected?(&1, request))
     limited = Enum.take(selected, request.max_collection_entries)
@@ -70,7 +68,7 @@ defmodule Spectre.Pulse.Operations do
     {operations, truncated_fields} =
       Enum.map_reduce(limited, %{}, fn view, truncated ->
         {wire, fields} = View.to_wire(view, request)
-        {wire, if(fields == [], do: truncated, else: Map.put(truncated, view.id, fields))}
+        {wire, if(fields == [], do: truncated, else: Map.put(truncated, view.ref, fields))}
       end)
 
     %{
@@ -96,17 +94,16 @@ defmodule Spectre.Pulse.Operations do
     }
   end
 
-  @spec selected?(OperationView.t(), Request.t()) :: boolean()
+  @spec selected?(Spectre.Server.activity_identity(), Request.t()) :: boolean()
   defp selected?(view, request) do
-    view.kind in request.kinds and (request.include_terminal or view.status != :terminal)
+    request.include_terminal or view.status in [:reserved, :starting, :running]
   end
 
-  @spec counts([OperationView.t()]) :: map()
+  @spec counts([Spectre.Server.activity_identity()]) :: map()
   defp counts(views) do
     %{
       "total" => length(views),
-      "work" => Enum.count(views, &(&1.kind == :work)),
-      "vigil" => Enum.count(views, &(&1.kind == :vigil))
+      "activity" => length(views)
     }
   end
 end

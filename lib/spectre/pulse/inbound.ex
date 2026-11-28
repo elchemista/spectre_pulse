@@ -6,16 +6,11 @@ defmodule Spectre.Pulse.Inbound do
   and return its interaction id. Responses are emitted asynchronously through
   the Server consumer; the returned receipt means queue acceptance.
 
-  The bridge owns no session or state. It selects the host's Spectre state
-  scope. The legacy path returns the ordinary `%Spectre.Turn{}` to the host. When the
-  trusted inbound context supplies an explicit `:subject`, it resolves or
-  starts the core `Spectre.Instance` for `AgentRef + Subject`; Pulse remains a
-  transport boundary and never owns the Instance, its Runs, or its state.
   """
 
   alias Spectre.AgentRef
   alias Spectre.Input.Source
-  alias Spectre.Instance.Registry, as: InstanceRegistry
+  alias Spectre.Server.Registry, as: ServerRegistry
   alias Spectre.Pulse.Address
   alias Spectre.Pulse.Config
   alias Spectre.Pulse.Envelope
@@ -24,7 +19,6 @@ defmodule Spectre.Pulse.Inbound do
   alias Spectre.Pulse.InboundContext
   alias Spectre.Pulse.Options
   alias Spectre.Pulse.Receipt
-  alias Spectre.Subject
 
   @typep callback_label :: :authorization | :input_mapper | :state_scope | :target_resolver
 
@@ -50,10 +44,9 @@ defmodule Spectre.Pulse.Inbound do
          {:ok, conversation_id} <-
            state_scope(config.state_scope, logical_target, envelope, context),
          input <- put_source_conversation(input, conversation_id),
-         {:ok, turn_opts} <- turn_options(envelope, conversation_id, merged_opts),
          {:ok, target} <-
            resolve_instance_target(logical_target, context, merged_opts, envelope),
-         {:ok, turn} <- run_turn(target, input, turn_opts, envelope),
+         {:ok, turn} <- run_turn(target, input, envelope),
          receipt <-
            Receipt.accepted(envelope.id,
              via: context.binding,
@@ -66,7 +59,6 @@ defmodule Spectre.Pulse.Inbound do
          canonical_sender: canonical_sender,
          target: target,
          input: input,
-         turn: if(match?(%Spectre.Turn{}, turn), do: turn),
          interaction:
            case turn do
              {:server_accepted, id} -> id
@@ -454,28 +446,6 @@ defmodule Spectre.Pulse.Inbound do
 
   defp normalize_state_scope(value), do: {:ok, value}
 
-  @spec turn_options(Envelope.t(), term(), keyword()) ::
-          {:ok, keyword()} | {:error, Error.t()}
-  defp turn_options(envelope, conversation_id, opts) do
-    trace_id = Map.get(envelope.metadata, "trace_id", Map.get(envelope.metadata, :trace_id))
-
-    case Options.keyword(Keyword.get(opts, :turn_opts, [])) do
-      {:ok, turn_opts} ->
-        {:ok,
-         turn_opts
-         |> Keyword.merge(Keyword.take(opts, [:state, :assigns, :memory, :timeout]))
-         |> Keyword.put(:conversation_id, conversation_id)
-         |> Keyword.put(:origin_conversation_id, conversation_id)
-         |> Keyword.put(:turn_id, envelope.id)
-         |> Keyword.put(:trace_id, trace_id || envelope.id)
-         |> Keyword.put(:causation_id, envelope.id)
-         |> Keyword.put(:correlation_id, envelope.relates_to)}
-
-      {:error, reason} ->
-        {:error, Error.not_sent(:validation, {:invalid_turn_options, reason})}
-    end
-  end
-
   @spec resolve_instance_target(
           term(),
           InboundContext.t(),
@@ -484,159 +454,66 @@ defmodule Spectre.Pulse.Inbound do
         ) :: {:ok, term()} | {:error, Error.t()}
   defp resolve_instance_target(target, context, opts, envelope) do
     case Keyword.fetch(opts, :agent_server) do
-      {:ok, server} -> {:ok, {:agent_server, server}}
-      :error -> resolve_legacy_instance_target(target, context, opts, envelope)
+      {:ok, server} ->
+        {:ok, {:agent_server, server}}
+
+      :error when is_pid(target) ->
+        {:ok, {:agent_server, target}}
+
+      :error ->
+        subject = Keyword.get(opts, :subject, context.subject)
+
+        registry =
+          Keyword.get(opts, :instance_registry, context.instance_registry || ServerRegistry)
+
+        supervisor = Keyword.get(opts, :instance_supervisor, context.instance_supervisor)
+
+        with true <- not is_nil(subject),
+             {:ok, server} <-
+               lookup_or_start(target, subject, registry, supervisor, opts, context) do
+          {:ok, {:agent_server, server}}
+        else
+          false -> {:error, Error.not_sent(:routing, :subject_required, message_id: envelope.id)}
+          {:error, reason} -> {:error, Error.not_sent(:routing, reason, message_id: envelope.id)}
+        end
+    end
+  rescue
+    ArgumentError ->
+      {:error, Error.not_sent(:routing, :invalid_server_target, message_id: envelope.id)}
+  end
+
+  defp lookup_or_start(target, subject, registry, supervisor, opts, context) do
+    case ServerRegistry.lookup(target, subject, registry) do
+      {:error, :server_not_found} when not is_nil(supervisor) ->
+        start_opts = Keyword.get(opts, :instance_opts, context.instance_opts || [])
+
+        if Keyword.keyword?(start_opts) and
+             Keyword.keys(start_opts) -- [:idle, :shutdown, :restart] == [] do
+          agent = AgentRef.new(target).definition
+
+          Spectre.summon(
+            supervisor,
+            agent,
+            Keyword.merge(Keyword.take(start_opts, [:shutdown, :restart]),
+              subject: subject,
+              server_registry: registry
+            )
+          )
+        else
+          {:error, :invalid_server_options}
+        end
+
+      result ->
+        result
     end
   end
 
-  defp resolve_legacy_instance_target(target, context, opts, envelope) do
-    case Keyword.get(opts, :subject, context.subject) do
-      nil when is_struct(target, AgentRef) ->
-        {:error, Error.not_sent(:routing, :subject_required, message_id: envelope.id)}
-
-      nil ->
-        {:ok, target}
-
-      subject ->
-        resolve_explicit_instance(target, subject, context, opts, envelope)
-    end
-  end
-
-  @spec resolve_explicit_instance(
-          term(),
-          term(),
-          InboundContext.t(),
-          keyword(),
-          Envelope.t()
-        ) :: {:ok, pid()} | {:error, Error.t()}
-  defp resolve_explicit_instance(target, _subject, _context, _opts, envelope)
-       when is_pid(target) do
-    {:error, Error.not_sent(:routing, :logical_instance_target_required, message_id: envelope.id)}
-  end
-
-  defp resolve_explicit_instance(target, subject, context, opts, envelope) do
-    registry =
-      Keyword.get(
-        opts,
-        :instance_registry,
-        context.instance_registry || InstanceRegistry
-      )
-
-    supervisor =
-      Keyword.get(opts, :instance_supervisor, context.instance_supervisor)
-
-    instance_opts =
-      Keyword.get(opts, :instance_opts, context.instance_opts || [])
-
-    try do
-      agent_ref = normalize_agent_ref!(target)
-      subject = Subject.new(subject)
-
-      unless is_atom(registry) do
-        raise ArgumentError, "instance registry must be an atom"
-      end
-
-      unless Keyword.keyword?(instance_opts) do
-        raise ArgumentError, "instance options must be a keyword list"
-      end
-
-      validate_instance_options!(instance_opts)
-
-      case InstanceRegistry.lookup(agent_ref, subject, registry) do
-        {:ok, instance} ->
-          {:ok, instance}
-
-        {:error, :instance_not_found} when not is_nil(supervisor) ->
-          start_instance(supervisor, agent_ref, subject, registry, instance_opts, envelope)
-
-        {:error, :instance_not_found} ->
-          {:error, Error.not_sent(:routing, :instance_not_found, message_id: envelope.id)}
-      end
-    rescue
-      exception ->
-        {:error,
-         Error.not_sent(:routing, {:invalid_instance_target, Exception.message(exception)},
-           message_id: envelope.id,
-           cause: exception
-         )}
-    catch
-      kind, reason ->
-        {:error,
-         Error.not_sent(:routing, {:instance_registry_unavailable, kind, reason},
-           message_id: envelope.id
-         )}
-    end
-  end
-
-  @spec start_instance(
-          GenServer.server(),
-          AgentRef.t(),
-          Subject.t(),
-          atom(),
-          keyword(),
-          Envelope.t()
-        ) :: {:ok, pid()} | {:error, Error.t()}
-  @dialyzer {:nowarn_function, start_instance: 6}
-  defp start_instance(supervisor, agent_ref, subject, registry, instance_opts, envelope) do
-    opts =
-      instance_opts
-      |> Keyword.put(:registry, registry)
-      |> Keyword.put_new(:idle, false)
-
-    case InstanceRegistry.ensure_started(supervisor, agent_ref, subject, opts) do
-      {:ok, instance} ->
-        {:ok, instance}
-
-      {:ok, instance, _info} ->
-        {:ok, instance}
-
-      {:error, reason} ->
-        {:error,
-         Error.not_sent(:routing, {:instance_start_failed, reason}, message_id: envelope.id)}
-
-      :ignore ->
-        {:error, Error.not_sent(:routing, :instance_start_ignored, message_id: envelope.id)}
-
-      other ->
-        {:error,
-         Error.not_sent(:routing, {:invalid_instance_start_result, other},
-           message_id: envelope.id
-         )}
-    end
-  end
-
-  @spec normalize_agent_ref!(module() | AgentRef.t()) :: AgentRef.t()
-  defp normalize_agent_ref!(%AgentRef{} = agent_ref), do: AgentRef.new(agent_ref)
-  defp normalize_agent_ref!(agent) when is_atom(agent), do: AgentRef.new(agent)
-
-  defp normalize_agent_ref!(target) do
-    raise ArgumentError,
-          "instance target must be a Spectre Agent module or AgentRef, got: #{inspect(target)}"
-  end
-
-  defp validate_instance_options!(instance_opts) do
-    allowed = [:idle, :shutdown, :max_runs, :max_tombstones, :restart]
-
-    case Keyword.keys(instance_opts) -- allowed do
-      [] ->
-        :ok
-
-      forbidden ->
-        raise ArgumentError,
-              "Pulse Instance options cannot set identity or state: #{inspect(forbidden)}"
-    end
-  end
-
-  @spec run_turn(term(), Spectre.Input.t(), keyword(), Envelope.t()) ::
-          {:ok,
-           Spectre.Turn.t() | {:server_accepted, String.t()} | {:approval_accepted, String.t()}}
-          | {:error, Error.t()}
-  defp run_turn({:agent_server, server}, _input, _turn_opts, %{payload: %{type: type}} = envelope)
+  defp run_turn({:agent_server, server}, _input, %{payload: %{type: type}} = envelope)
        when type in ~w(approval.request approval.presented approval.decision approval.cancelled) do
     Spectre.Pulse.Approval.accept(server, envelope)
   end
 
-  defp run_turn({:agent_server, server}, input, _turn_opts, envelope) do
+  defp run_turn({:agent_server, server}, input, envelope) do
     case Spectre.Server.input(server, %{input | raw: nil}) do
       {:ok, id} -> {:ok, {:server_accepted, id}}
       {:error, reason} -> {:error, Error.not_sent(:inbound, reason, message_id: envelope.id)}
@@ -645,30 +522,6 @@ defmodule Spectre.Pulse.Inbound do
     :exit, reason ->
       {:error,
        Error.outcome_unknown(:inbound, {:server_unavailable, reason}, message_id: envelope.id)}
-  end
-
-  defp run_turn(target, input, turn_opts, envelope) do
-    case Spectre.turn(target, input, turn_opts) do
-      {:ok, %Spectre.Turn{} = turn} ->
-        {:ok, turn}
-
-      {:error, reason} ->
-        {:error,
-         Error.outcome_unknown(:inbound, {:spectre_turn_failed, reason}, message_id: envelope.id)}
-    end
-  rescue
-    exception ->
-      {:error,
-       Error.outcome_unknown(:inbound, {:spectre_turn_exception, exception},
-         message_id: envelope.id,
-         cause: exception
-       )}
-  catch
-    kind, reason ->
-      {:error,
-       Error.outcome_unknown(:inbound, {:spectre_turn_exit, kind, reason},
-         message_id: envelope.id
-       )}
   end
 
   @spec inspect_target(term()) :: String.t()

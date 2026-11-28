@@ -1,121 +1,27 @@
-# Spectre Studio Work and Vigil monitoring
+# Monitoring AgentServer Activities
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
-
-Protocol and transport contracts remain supported. Instance, Work/Vigil and Studio runtime sections use their retained APIs; they do not automatically register or govern AgentServers.
-
-Pulse retains the committed, read-only Work and Vigil views introduced with
-Spectre 0.3.4. Studio can read one snapshot or open a temporary near-realtime
-subscription while an operator watches an Agent Instance.
-
-This capability is separate from OTP runtime monitoring:
-
-| Capability | Answers |
-| --- | --- |
-| `agent.runtime.*` | Is the Instance process healthy, busy, or accumulating messages? |
-| `agent.operations.*` | Which Work and Vigil loops are active, waiting, blocked, paused, or terminal? |
-
-Pulse does not become the owner of the loops. Spectre remains responsible for
-their canonical state, scheduling, persistence, publication policy, and control
-plane.
-
-## Security boundary
-
-Remote access uses two independent scopes:
-
-| Scope | Meaning |
-| --- | --- |
-| `agent.operations.read` | Read bounded Work and Vigil views |
-| `agent.operations.stream` | Maintain a repeating subscription |
-
-The authenticated connection must also expose the selected Agent. Pulse obtains
-the connection id from trusted adapter state; a client cannot select or forge a
-different connection in its frame.
-
-Pulse calls `Spectre.loops/2` and serializes only `Spectre.Operation.View`.
-It never reads the Instance's GenServer state or canonical loop structs. Spectre
-applies each Definition's publication policy before Pulse receives the view, so
-progress, results, artifacts, and blockers may contain `"redacted"`.
+Pulse reads Activity identities through `Spectre.Server.activities/2`. The
+sampling process must be the Server consumer or a configured submitter.
+Remote reads additionally require an authenticated connection that exposes
+the Agent and grants `agent.operations.read`. A repeating subscription also
+requires `agent.operations.stream`.
 
 ## Read one snapshot
-
-Trusted host tooling can call:
 
 ```elixir
 {:ok, snapshot} =
   Spectre.Pulse.operations(MyApp.Researcher, subject,
-    kinds: [:work, :vigil],
+    kinds: [:activity],
     include_terminal: false
   )
 ```
 
-An adapter acting for a remote principal must include its trusted connection id:
-
-```elixir
-{:ok, snapshot} =
-  Spectre.Pulse.operations(
-    "spectre://acme/researcher",
-    subject,
-    connection: connection_id
-  )
-```
-
-By default Pulse returns nonterminal Work and Vigil loops. Supported filters are:
-
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `kinds` | `[:work, :vigil]` | Include Work, Vigil, or both |
-| `include_terminal` | `false` | Include completed, failed, or stopped loops |
-| `max_binary_bytes` | `16384` | Bound each published binary; hard maximum 65536 |
-| `max_collection_entries` | `128` | Bound loops and nested collections; hard maximum 256 |
-| `max_depth` | `6` | Bound nested serialization; hard maximum 8 |
-
-Example response:
-
-```json
-{
-  "schema_version": 1,
-  "capability": "agent.operations.list",
-  "scope": "agent.operations.read",
-  "agent_address": "spectre://acme/researcher",
-  "instance_ref": "...",
-  "sampled_at_unix_ms": 1787352200000,
-  "counts": {"total": 2, "work": 1, "vigil": 1},
-  "truncated": false,
-  "truncated_fields": {},
-  "filters": {
-    "kinds": ["work", "vigil"],
-    "include_terminal": false
-  },
-  "limits": {
-    "max_binary_bytes": 16384,
-    "max_collection_entries": 128,
-    "max_depth": 6
-  },
-  "operations": [
-    {
-      "id": "019...",
-      "kind": "work",
-      "definition": "research_pages",
-      "status": "waiting",
-      "phase": "reading",
-      "operation": "fetch_page",
-      "progress": {"completed": 4, "total": 12},
-      "blocker": null,
-      "retries": 1,
-      "next_trigger": null,
-      "budget": {
-        "consumed": {"steps": 5},
-        "remaining": {"steps": 495}
-      }
-    }
-  ]
-}
-```
-
-The complete view also includes safe control state, attempts, observations,
-checkpoint summary, pending-command summary, wait reference, trigger generation,
-reconciliation state, and publication-safe metadata.
+For remote reads pass the trusted adapter's `connection: connection_id`.
+Each row contains the Activity reference, logical key, parent, revision and
+status. The read path bounds the returned data with `max_binary_bytes`,
+`max_depth` and `max_collection_entries`. The `counts` field describes
+matching Activities before truncation. Set `include_terminal: true` for
+completed, failed and cancelled Activities.
 
 ## Enable near-realtime monitoring
 
@@ -132,7 +38,7 @@ the authenticated Phoenix WebSocket:
   "subject": "account-123",
   "interval_ms": 1000,
   "duration_ms": 60000,
-  "kinds": ["work", "vigil"],
+  "kinds": ["activity"],
   "include_terminal": false
 }
 ```
@@ -152,7 +58,7 @@ the subscription. The reply contains sequence `0`:
   "dropped_updates": 0,
   "snapshot": {
     "capability": "agent.operations.list",
-    "counts": {"total": 2, "work": 1, "vigil": 1},
+    "counts": {"total": 2, "activity": 2},
     "operations": []
   }
 }

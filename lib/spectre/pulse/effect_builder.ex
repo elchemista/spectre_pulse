@@ -22,12 +22,10 @@ defmodule Spectre.Pulse.EffectBuilder do
         opts
       )
       when is_atom(agent) and not is_nil(agent) do
-    run_id = Spectre.Context.lifecycle_run_id(ctx)
-
     with {:ok, opts} <- Options.keyword(opts),
          {:ok, context_opts} <- Options.keyword(context_opts),
          {:ok, config} <- Config.fetch(agent),
-         :ok <- ensure_no_pending_effect(ctx.state, run_id),
+         :ok <- ensure_no_pending_effect(ctx.state),
          {:ok, to_ref} <- contextual_recipient(Keyword.fetch(opts, :to), input),
          {:ok, resolution} <- resolve_destination(config, ctx.state, to_ref, context_opts),
          {:ok, data} <- build_data(agent, input, ctx, opts),
@@ -48,7 +46,6 @@ defmodule Spectre.Pulse.EffectBuilder do
              ctx,
              opts
            ),
-         effect <- Spectre.Effect.bind_run(effect, run_id),
          {:ok, expectation} <- build_expectation(effect, to_ref, opts),
          {:ok, transition} <-
            Spectre.Lifecycle.apply(
@@ -56,7 +53,7 @@ defmodule Spectre.Pulse.EffectBuilder do
              {:stage_effect, effect, Keyword.get(opts, :policy)}
            ) do
       state = put_expectation(transition.to, expectation)
-      staged = Spectre.State.pending_effect(state, run_id)
+      staged = Spectre.State.pending_effect(state)
 
       events =
         [
@@ -325,10 +322,10 @@ defmodule Spectre.Pulse.EffectBuilder do
     end
   end
 
-  @spec ensure_no_pending_effect(Spectre.State.t(), String.t() | nil) ::
+  @spec ensure_no_pending_effect(Spectre.State.t()) ::
           :ok | {:error, term()}
-  defp ensure_no_pending_effect(state, run_id) do
-    case Spectre.State.pending_effect(state, run_id) do
+  defp ensure_no_pending_effect(state) do
+    case Spectre.State.pending_effect(state) do
       nil -> :ok
       effect -> {:error, {:pending_effect_not_resolved, effect.id, effect.status}}
     end

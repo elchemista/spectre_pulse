@@ -3,7 +3,7 @@ defmodule Spectre.Pulse.ServerTool do
   AgentServer tool adapter for protocol discovery and governed agent messages.
   Sending is exposed only through an explicit host operation binding.
   """
-  alias Spectre.GAM.Canonical.Value
+  alias Spectre.GAM.Value
   alias Spectre.Pulse.{Config, Envelope, Error, Receipt}
 
   @behaviour Spectre.Server.GAM.EffectAdapter

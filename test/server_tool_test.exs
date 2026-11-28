@@ -1,6 +1,6 @@
 defmodule Spectre.Pulse.ServerToolTest do
   use ExUnit.Case, async: true
-  alias Spectre.GAM.Canonical.Value
+  alias Spectre.GAM.Value
   alias Spectre.Pulse.{Config, Envelope, Error, Receipt, ServerTool}
   alias Spectre.Stack.Effects
 

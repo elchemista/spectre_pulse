@@ -147,9 +147,7 @@ The `pulse_type` Input projection lets the Pulse DSL compile
 `pulse: "research.perform"` into a normal deterministic Spectre rule. Pulse is
 not a global `Spectre.Turn.Handler`.
 
-For Subject-scoped work, the trusted host supplies a Subject and Instance
-supervisor. The core Instance owns its Runs, state, mailbox fairness, and
-inference lifecycle.
+For subject-scoped delivery, the host identifies an AgentServer through the Spectre Server registry. The owning AgentServer accepts inputs and manages their execution.
 
 ## Discovery and routing components
 

@@ -10,7 +10,7 @@ end
 defmodule Spectre.Pulse.InstancesTest do
   use ExUnit.Case, async: false
 
-  alias Spectre.Instance.Ref
+  alias Spectre.Server.Ref
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.ConnectionRegistry
   alias Spectre.Pulse.Error
@@ -97,7 +97,7 @@ defmodule Spectre.Pulse.InstancesTest do
 
   defp register(registry, agent, subject) do
     ref = Ref.new(agent, subject)
-    {:ok, _owner} = Registry.register(registry, ref.key, ref)
+    {:ok, _owner} = Registry.register(registry, Spectre.Server.Registry.key(agent, subject), ref)
   end
 
   defp unique_name(prefix),

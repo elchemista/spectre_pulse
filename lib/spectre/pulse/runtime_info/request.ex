@@ -66,7 +66,7 @@ defmodule Spectre.Pulse.RuntimeInfo.Request do
   end
 
   @spec registry(term()) :: {:ok, atom()} | {:error, Error.t()}
-  defp registry(nil), do: {:ok, Spectre.Instance.Registry}
+  defp registry(nil), do: {:ok, Spectre.Server.Registry}
   defp registry(value) when is_atom(value), do: {:ok, value}
 
   defp registry(_value),

@@ -8,7 +8,6 @@ defmodule Spectre.Pulse.Instances do
   required to discover which snapshots are available.
   """
 
-  alias Spectre.Instance.Ref
   alias Spectre.Pulse.Address
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.Connection
@@ -76,7 +75,7 @@ defmodule Spectre.Pulse.Instances do
 
   @spec instance_registry(keyword()) :: {:ok, atom()} | {:error, Error.t()}
   defp instance_registry(opts) do
-    case Keyword.get(opts, :instance_registry, Spectre.Instance.Registry) do
+    case Keyword.get(opts, :instance_registry, Spectre.Server.Registry) do
       registry when is_atom(registry) -> {:ok, registry}
       _invalid -> {:error, Error.not_sent(:validation, :invalid_instance_registry)}
     end
@@ -85,34 +84,18 @@ defmodule Spectre.Pulse.Instances do
   @spec registry_instances(atom(), AgentDescriptor.t()) ::
           {:ok, [map()]} | {:error, Error.t()}
   defp registry_instances(registry, descriptor) do
-    instances =
-      registry
-      |> Registry.select([{{:"$1", :"$2", :"$3"}, [], [{{:"$2", :"$3"}}]}])
-      |> Enum.flat_map(&public_instance(&1, descriptor))
-      |> Enum.sort_by(& &1["subject"])
-      |> Enum.take(@maximum_instances)
-
-    {:ok, instances}
-  rescue
-    ArgumentError -> {:error, Error.not_sent(:routing, :instance_registry_unavailable)}
-  end
-
-  @spec public_instance({term(), term()}, AgentDescriptor.t()) :: [map()]
-  defp public_instance({pid, %Ref{} = ref}, descriptor) when is_pid(pid) do
-    if Process.alive?(pid) and ref.agent_ref.definition == descriptor.module do
-      [
-        %{
-          "subject" => ref.subject.id,
-          "instance_ref" => ref.key,
-          "pid" => inspect(pid),
-          "node" => Atom.to_string(node(pid)),
-          "alive" => true
-        }
-      ]
-    else
-      []
+    with {:ok, owners} <-
+           Spectre.Server.Registry.owners(descriptor.module, registry, @maximum_instances) do
+      {:ok,
+       Enum.map(owners, fn {pid, ref} ->
+         %{
+           "subject" => ref.subject.id,
+           "instance_ref" => ref.key,
+           "pid" => inspect(pid),
+           "node" => Atom.to_string(node(pid)),
+           "alive" => true
+         }
+       end)}
     end
   end
-
-  defp public_instance(_entry, _descriptor), do: []
 end

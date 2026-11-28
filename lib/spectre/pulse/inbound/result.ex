@@ -12,7 +12,6 @@ defmodule Spectre.Pulse.Inbound.Result do
     :canonical_sender,
     :target,
     :input,
-    :turn,
     :interaction,
     :receipt
   ]
@@ -23,7 +22,6 @@ defmodule Spectre.Pulse.Inbound.Result do
           canonical_sender: String.t(),
           target: module() | GenServer.server() | {:agent_server, GenServer.server()},
           input: Spectre.Input.t(),
-          turn: Spectre.Turn.t() | nil,
           interaction: String.t() | nil,
           receipt: Spectre.Pulse.Receipt.t()
         }

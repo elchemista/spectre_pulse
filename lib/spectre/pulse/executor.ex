@@ -17,64 +17,6 @@ defmodule Spectre.Pulse.Executor do
   alias Spectre.Pulse.Options
   alias Spectre.Pulse.State, as: PulseState
 
-  @doc "Executes the pending Pulse effect in a Spectre result."
-  @spec execute(module(), Spectre.Result.t(), keyword()) ::
-          {:ok, Spectre.Result.t()} | {:error, term()}
-  def execute(agent, result, opts \\ [])
-
-  def execute(agent, %Spectre.Result{} = result, opts) do
-    with {:ok, opts} <- Options.keyword(opts) do
-      Spectre.execute(agent, result, opts)
-    end
-  end
-
-  def execute(_agent, result, _opts), do: {:error, {:invalid_pulse_result, result}}
-
-  @doc """
-  Executes the pending Pulse effect selected by a local Turn.
-
-  This compatibility helper returns a fresh Turn projection. A caller that
-  owns a resumable Run must execute its Invocation through
-  `Spectre.Runtime.resume/3` instead.
-  """
-  @spec execute_turn(Spectre.Turn.t(), keyword()) ::
-          {:ok, Spectre.Turn.t()} | {:error, term()}
-  def execute_turn(turn, opts \\ [])
-
-  def execute_turn(%Spectre.Turn{} = turn, opts) do
-    with {:ok, opts} <- Options.keyword(opts),
-         {:ok, result} <- execute(turn.agent, turn.result, opts) do
-      {:ok, Spectre.Turn.from_result(turn.agent, turn.input, turn.opts, result)}
-    end
-  end
-
-  def execute_turn(turn, _opts), do: {:error, {:invalid_pulse_turn, turn}}
-
-  @doc "Executes one pending Pulse effect against immutable Spectre state."
-  @spec execute_pending(Spectre.State.t(), module(), keyword()) ::
-          {:ok, Spectre.Result.t()} | {:error, term()}
-  def execute_pending(state, agent, opts \\ [])
-
-  def execute_pending(%Spectre.State{} = state, agent, opts)
-      when is_atom(agent) and not is_nil(agent) do
-    with {:ok, opts} <- Options.keyword(opts),
-         :ok <- validate_assigns(Keyword.get(opts, :assigns, %{})) do
-      context = %Spectre.Context{
-        agent: agent,
-        input: Keyword.get(opts, :input),
-        state: state,
-        opts: opts,
-        assigns: Keyword.get(opts, :assigns, %{}),
-        route: Keyword.get(opts, :route)
-      }
-
-      Spectre.Execution.execute_pending(state, context, opts)
-    end
-  end
-
-  def execute_pending(state, agent, _opts),
-    do: {:error, {:invalid_pulse_execution, state, agent}}
-
   @doc "Delivers an executable Pulse effect without changing Spectre state."
   @spec deliver(module(), Spectre.Effect.t(), Spectre.State.t(), keyword()) ::
           {:ok, Spectre.Pulse.Receipt.t()} | {:error, Error.t()}
@@ -196,10 +138,6 @@ defmodule Spectre.Pulse.Executor do
       routes -> {:error, {:invalid_routes, routes}}
     end
   end
-
-  @spec validate_assigns(term()) :: :ok | {:error, term()}
-  defp validate_assigns(assigns) when is_map(assigns), do: :ok
-  defp validate_assigns(assigns), do: {:error, {:invalid_pulse_assigns, assigns}}
 
   @spec put_message_context(Error.t(), term()) :: Error.t()
   defp put_message_context(%Error{message_id: nil} = error, message_id),

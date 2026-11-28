@@ -12,7 +12,7 @@ defmodule Spectre.Pulse.Operations.Request do
     :max_collection_entries,
     :max_depth
   ]
-  @allowed_kinds [:work, :vigil]
+  @allowed_kinds [:activity]
   @default_max_collection_entries 128
   @hard_max_collection_entries 256
   @default_max_binary_bytes 16_384
@@ -38,7 +38,7 @@ defmodule Spectre.Pulse.Operations.Request do
     :max_depth
   ]
 
-  @type kind :: :work | :vigil
+  @type kind :: :activity
   @type t :: %__MODULE__{
           connection: term() | nil,
           include_terminal: boolean(),
@@ -126,8 +126,7 @@ defmodule Spectre.Pulse.Operations.Request do
 
   @spec normalize_kind(term()) :: kind() | nil
   defp normalize_kind(kind) when kind in @allowed_kinds, do: kind
-  defp normalize_kind("work"), do: :work
-  defp normalize_kind("vigil"), do: :vigil
+  defp normalize_kind("activity"), do: :activity
   defp normalize_kind(_kind), do: nil
 
   @spec include_terminal(term()) :: {:ok, boolean()} | {:error, Error.t()}
@@ -137,7 +136,7 @@ defmodule Spectre.Pulse.Operations.Request do
     do: {:error, Error.not_sent(:validation, :invalid_operations_include_terminal)}
 
   @spec registry(term()) :: {:ok, atom()} | {:error, Error.t()}
-  defp registry(nil), do: {:ok, Spectre.Instance.Registry}
+  defp registry(nil), do: {:ok, Spectre.Server.Registry}
   defp registry(value) when is_atom(value), do: {:ok, value}
 
   defp registry(_value),

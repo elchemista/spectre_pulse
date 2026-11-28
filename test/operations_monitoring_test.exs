@@ -1,50 +1,31 @@
-defmodule Spectre.Pulse.OperationsMonitoringTest.Work do
-  @moduledoc false
+defmodule Spectre.Pulse.OperationsMonitoringTest.Activity do
+  use Spectre.Activity
 
-  use Spectre.Work,
-    id: :pulse_monitoring_work,
-    version: 1,
-    input: :map,
-    state: :map,
-    waits: [:human]
-
-  @impl Spectre.Operation.Controller
-  def init(input, _context), do: {:ok, input}
-
-  @impl Spectre.Operation.Controller
-  def next(_state, _context), do: wait(:human)
-
-  @impl Spectre.Operation.Controller
-  def apply_result(state, _request, _result, _context), do: {:ok, state}
-
-  @impl Spectre.Operation.Controller
-  def complete(_state, _context), do: :continue
+  def handle_start(_args, ctx),
+    do: await_input(ctx, :reply, prompt: "Continue?", timeout: :infinity)
 end
 
-defmodule Spectre.Pulse.OperationsMonitoringTest.Vigil do
-  @moduledoc false
+defmodule Spectre.Pulse.OperationsMonitoringTest.Stack do
+  use Spectre.Stack
+  activity(:review, Spectre.Pulse.OperationsMonitoringTest.Activity)
+end
 
-  use Spectre.Vigil,
-    id: :pulse_monitoring_vigil,
-    version: 1,
-    input: :map,
-    state: :map,
-    waits: [:timer]
+defmodule Spectre.Pulse.OperationsMonitoringTest.Callbacks do
+  use Spectre.Server
 
-  @impl Spectre.Operation.Controller
-  def init(input, _context), do: {:ok, input}
+  def handle_call({:review, key}, _from, ctx),
+    do: {:reply, :ok, start_activity(ctx, :review, %{key: key})}
 
-  @impl Spectre.Operation.Controller
-  def next(_state, context), do: wait_for(60_000, context)
-
-  @impl Spectre.Operation.Controller
-  def apply_result(state, _request, _result, _context), do: {:ok, state}
+  def handle_call(call, from, ctx), do: super(call, from, ctx)
 end
 
 defmodule Spectre.Pulse.OperationsMonitoringTest.Agent do
   @moduledoc false
 
-  use Spectre.Agent
+  use Spectre.Agent,
+    stack: Spectre.Pulse.OperationsMonitoringTest.Stack,
+    server: Spectre.Pulse.OperationsMonitoringTest.Callbacks
+
   use Spectre.Pulse
 
   pulsing do
@@ -59,7 +40,7 @@ end
 defmodule Spectre.Pulse.OperationsMonitoringTest do
   use ExUnit.Case, async: false
 
-  alias Spectre.Operation.View
+  alias Spectre.Server
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.ConnectionRegistry
   alias Spectre.Pulse.Error
@@ -73,80 +54,63 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
 
   alias __MODULE__.Agent
   alias __MODULE__.Endpoint
-  alias __MODULE__.Vigil
-  alias __MODULE__.Work
 
   setup do
     ConnectionRegistry.clear_configuration(self())
     subject = "operations-monitoring-#{System.unique_integer([:positive])}"
-    {:ok, instance} = Spectre.summon(agent: Agent, subject: subject, idle: false)
-    {:ok, work_ref, %View{kind: :work}} = Spectre.start_work(instance, Work, %{job: "review"})
-
-    {:ok, vigil_ref, %View{kind: :vigil}} =
-      Spectre.register_vigil(instance, Vigil, %{watch: "cache"})
-
-    descriptor = AgentDescriptor.for_agent(Agent) |> elem(1)
-
-    on_exit(fn ->
-      ConnectionRegistry.clear_configuration(self())
-      stop_process(instance)
-    end)
-
-    %{
-      descriptor: descriptor,
-      instance: instance,
-      subject: subject,
-      vigil_ref: vigil_ref,
-      work_ref: work_ref
-    }
+    {:ok, descriptor} = AgentDescriptor.for_agent(Agent)
+    on_exit(fn -> ConnectionRegistry.clear_configuration(self()) end)
+    %{descriptor: descriptor, subject: subject}
   end
 
-  test "lists bounded privacy-safe Work and Vigil views", context do
+  defp reviews(context, submitters \\ []) do
+    {:ok, server} =
+      Spectre.summon(
+        agent: Agent,
+        subject: context.subject,
+        consumer: self(),
+        submitters: submitters
+      )
+
+    on_exit(fn -> stop_process(server) end)
+
+    refs =
+      for key <- ["first", "second"] do
+        assert :ok = GenServer.call(server, {:review, key})
+        assert_receive {Server, ^server, {:activity, %{ref: ref}, {:waiting_input, _}}}, 2_000
+        ref
+      end
+
+    {server, refs}
+  end
+
+  test "lists bounded Activity identities without runtime state", context do
+    reviews(context)
     assert {:ok, snapshot} = Spectre.Pulse.operations(Agent, context.subject)
-
     assert snapshot["capability"] == "agent.operations.list"
-    assert snapshot["scope"] == "agent.operations.read"
+    assert snapshot["scope"] == Operations.scope()
+    assert snapshot["counts"] == %{"total" => 2, "activity" => 2}
     assert snapshot["agent_address"] == context.descriptor.address
-    assert snapshot["counts"] == %{"total" => 2, "work" => 1, "vigil" => 1}
-    assert snapshot["truncated"] == false
+    assert Enum.all?(snapshot["operations"], &(&1["kind"] == "activity"))
+    refute Enum.any?(snapshot["operations"], &Map.has_key?(&1, "state"))
 
-    operations = snapshot["operations"]
-    assert Enum.map(operations, & &1["kind"]) |> Enum.sort() == ["vigil", "work"]
-    assert Enum.all?(operations, &is_binary(&1["status"]))
-    assert Enum.all?(operations, &is_map(&1["budget"]))
-    refute Enum.any?(operations, &Map.has_key?(&1, "state"))
-    refute Enum.any?(operations, &Map.has_key?(&1, "base_input"))
-
-    assert {:ok, work_only} =
+    assert {:ok, limited} =
              Spectre.Pulse.operations(Agent, context.subject,
-               kinds: [:work],
-               max_collection_entries: 1,
-               max_depth: 2
+               kinds: [:activity],
+               max_collection_entries: 1
              )
 
-    assert work_only["counts"] == %{"total" => 1, "work" => 1, "vigil" => 0}
-    assert [%{"kind" => "work"}] = work_only["operations"]
-
-    assert work_only["limits"] == %{
-             "max_binary_bytes" => 16_384,
-             "max_collection_entries" => 1,
-             "max_depth" => 2
-           }
+    assert length(limited["operations"]) == 1
+    assert limited["truncated"]
   end
 
-  test "bounds published binaries and keeps operation views JSON-safe" do
+  test "bounds projected strings and excludes private fields" do
     assert {:ok, request} = Request.new(max_binary_bytes: 4)
-
-    view = %View{
-      id: "view",
-      kind: :work,
-      progress: "ééé",
-      metadata: %{<<255>> => <<255, 0, 1, 2, 3>>}
-    }
-
-    assert {wire, truncated_fields} = OperationsView.to_wire(view, request)
-    assert wire["progress"] == "éé"
-    assert Enum.sort(truncated_fields) == ["metadata", "progress"]
+    view = %{ref: "r", key: "ééé", private: "hidden"}
+    assert {wire, fields} = OperationsView.to_wire(view, request)
+    assert wire["key"] == "éé"
+    assert "key" in fields
+    refute Map.has_key?(wire, "private")
     assert {:ok, _json} = Jason.encode(wire)
   end
 
@@ -170,19 +134,18 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
     assert String.starts_with?(encoded_function, "#Function<")
   end
 
-  test "excludes terminal loops unless Studio requests them", context do
-    assert {:ok, %View{status: :terminal}} =
-             Spectre.stop_loop(context.instance, context.work_ref, :studio_test)
+  test "excludes terminal Activities unless requested", context do
+    {server, [ref, _]} = reviews(context)
+    assert {:ok, _} = Server.cancel_activity(server, ref)
+    assert_receive {Server, ^server, {:activity, %{ref: ^ref}, :cancelled}}, 2_000
 
-    assert {:ok, %{"counts" => %{"total" => 1}, "operations" => [active]}} =
+    assert {:ok, %{"counts" => %{"total" => 1}}} =
              Spectre.Pulse.operations(Agent, context.subject)
 
-    assert active["kind"] == "vigil"
-
-    assert {:ok, %{"counts" => %{"total" => 2}, "operations" => operations}} =
+    assert {:ok, %{"operations" => rows}} =
              Spectre.Pulse.operations(Agent, context.subject, include_terminal: true)
 
-    assert Enum.any?(operations, &(&1["status"] == "terminal"))
+    assert Enum.any?(rows, &(&1["status"] == "cancelled"))
   end
 
   test "enforces operation scopes, exposure and closed request options", context do
@@ -231,7 +194,7 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
              )
   end
 
-  test "streams and disables Work and Vigil monitoring through Phoenix", context do
+  test "streams and disables Activity monitoring through Phoenix", context do
     scopes = [Operations.scope(), Monitoring.operations_scope()]
     configure_phoenix_connection(context.descriptor, scopes)
 
@@ -244,6 +207,7 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
 
     assert {:ok, pending} = Socket.connect(transport_info, connection: :operations_studio)
     assert {:ok, state} = Socket.init(pending)
+    reviews(context, [state.monitoring])
     assert_receive {:spectre_pulse_manifest, _connection_id}
 
     enable =
@@ -251,12 +215,12 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
         "pulse" => "connection",
         "version" => 1,
         "type" => "agent.operations.monitor.enable",
-        "request_id" => "work-vigil-liveview",
+        "request_id" => "activity-liveview",
         "agent_address" => context.descriptor.address,
         "subject" => context.subject,
         "interval_ms" => 250,
         "duration_ms" => 1_000,
-        "kinds" => ["work", "vigil"]
+        "kinds" => ["activity"]
       })
 
     assert {:reply, :ok, {:text, enabled_frame}, state} =
@@ -266,7 +230,7 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
             %{
               "type" => "agent.operations.monitor.enabled",
               "monitor" => "operations",
-              "request_id" => "work-vigil-liveview",
+              "request_id" => "activity-liveview",
               "subscription_id" => subscription_id,
               "sequence" => 0,
               "snapshot" => %{"counts" => %{"total" => 2}}

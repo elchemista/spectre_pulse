@@ -235,7 +235,7 @@ defmodule Spectre.Pulse.ApprovalTest do
       assert response.relates_to == request.id
 
       assert response.payload.data["request_digest"] ==
-               Spectre.GAM.Canonical.Value.digest!(material)
+               Spectre.GAM.Value.digest!(material)
 
       assert {:ok, _} = receive_local(decided, client, request.from)
 
