@@ -9,7 +9,7 @@ defmodule Spectre.Pulse.Stack do
 
   alias Spectre.Stack.DSL
 
-  @version "0.1.1"
+  @version "0.1.2"
 
   @doc false
   @spec manifest() :: keyword()

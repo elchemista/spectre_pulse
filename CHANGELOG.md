@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1
+## 0.1.2
 
 - Support Spectre 0.5.0 from Hex.
 - Monitor and operate AgentServers and their Activities using public Spectre APIs.

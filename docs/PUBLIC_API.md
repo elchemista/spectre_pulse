@@ -1,10 +1,10 @@
-# Spectre Pulse public API — 0.1.1
+# Spectre Pulse public API — 0.1.2
 
 [Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
 Pulse exposes protocol and transport APIs and monitors subject-scoped AgentServers.
 
-This file is the normative public API manifest for Spectre Pulse `0.1.1`.
+This file is the normative public API manifest for Spectre Pulse `0.1.2`.
 Protocol v1 remains stable while the package and Stack contracts target
 Spectre `~> 0.5.0`. Compatibility guarantees
 apply only to the modules and callables listed below. Any module, function,

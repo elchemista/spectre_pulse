@@ -387,7 +387,7 @@ defmodule Spectre.Pulse.FullAgentEcosystemTest do
              directive: "0.2.0",
              lens: "0.2.1",
              beam: "0.1.1",
-             pulse: "0.1.1"
+             pulse: "0.1.2"
            ]
 
     assert {:ok, stack_runtime} =
