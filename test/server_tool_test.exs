@@ -82,7 +82,7 @@ defmodule Spectre.Pulse.ServerToolTest do
              ServerTool.prepare(:send, [Map.put(attrs, :network, __MODULE__)], %{agent: Agent})
   end
 
-  test "authenticated inbound queues on a real AgentServer without synthesizing a legacy Turn" do
+  test "authenticated inbound queues on a real AgentServer" do
     {:ok, server} = Spectre.Server.start_link(agent: Agent, consumer: self())
     {:ok, config} = Config.fetch(Agent)
 
@@ -95,7 +95,6 @@ defmodule Spectre.Pulse.ServerToolTest do
 
     context = %{target: Agent, authenticated_identity: envelope.from, binding: :test}
     assert {:ok, result} = Spectre.Pulse.receive(envelope, context, agent_server: server)
-    assert result.turn == nil
     assert is_binary(result.interaction)
     id = result.interaction
     assert_receive {Spectre.Server, ^server, {:response, ^id, "accepted", metadata}}, 2000

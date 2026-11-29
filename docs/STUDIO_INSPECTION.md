@@ -1,6 +1,6 @@
 # Studio inspection and governance
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
 
 Pulse exposes a small, scoped Studio bridge over the authenticated Phoenix

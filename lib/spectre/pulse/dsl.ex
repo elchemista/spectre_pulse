@@ -254,6 +254,9 @@ defmodule Spectre.Pulse.DSL do
       {:on, meta, [label, [do: handler]]} ->
         {:on, meta, [label, [do: rewrite(handler)]]}
 
+      {:on, meta, [label, opts]} when is_list(opts) ->
+        {:on, meta, [label, rewrite_route_opts(opts)]}
+
       node ->
         node
     end)

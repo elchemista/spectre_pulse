@@ -1,8 +1,8 @@
 # Phoenix WebSocket integration
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
-Protocol and transport contracts remain supported. Instance, Work/Vigil and Studio runtime sections use their retained APIs; they do not automatically register or govern AgentServers.
+Pulse transports share one envelope protocol. See the [AgentServer guide](SPECTRE_0_4.md) for current host integration.
 
 Pulse integrates with the Phoenix Endpoint already owned by the host
 application. It does not start a second HTTP server and does not add Phoenix as
@@ -282,7 +282,7 @@ envelope correlated with `relates_to`.
 ## Studio control calls
 
 Connection control calls use the same socket but are not Agent envelopes. The
-current control surface includes OTP runtime and Work/Vigil monitoring:
+current control surface includes OTP runtime and Activity monitoring:
 
 - `agent.runtime.monitor.enable`;
 - `agent.runtime.monitor.disable`;

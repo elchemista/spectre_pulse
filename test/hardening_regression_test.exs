@@ -446,12 +446,6 @@ defmodule Spectre.Pulse.HardeningRegressionTest do
     assert {:error, {:invalid_pulse_transport, %{id: :invalid}}} =
              Extension.compile(__MODULE__, stack_config: %{transports: [%{id: :invalid}]})
 
-    assert {:error, {:invalid_pulse_result, :invalid}} = Executor.execute(String, :invalid)
-    assert {:error, {:invalid_pulse_turn, :invalid}} = Executor.execute_turn(:invalid)
-
-    assert {:error, {:invalid_pulse_execution, :invalid, String}} =
-             Executor.execute_pending(:invalid, String)
-
     effect = %Spectre.Effect{id: Spectre.Identity.uuid7(), kind: :pulse}
 
     assert {:error, %Error{reason: {:invalid_pulse_effect, ^effect}, message_id: effect_id}} =

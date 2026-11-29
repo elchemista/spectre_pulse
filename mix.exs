@@ -1,7 +1,7 @@
 defmodule SpectrePulse.MixProject do
   use Mix.Project
 
-  @version "0.1.0"
+  @version "0.1.1"
   @source_url "https://github.com/elchemista/spectre_pulse"
 
   def project do
@@ -34,7 +34,7 @@ defmodule SpectrePulse.MixProject do
       # Pulse deliberately depends on Spectre, never the other way around.
       spectre_dep(),
       satellite_dep(:spectre_beam),
-      satellite_dep(:spectre_directive),
+      satellite_dep(:spectre_directive, ref: "b73b7916d4e4f1178cf79fdb7560b2afbdfb8e24"),
       satellite_dep(:spectre_kinetic),
       satellite_dep(:spectre_lens),
       satellite_dep(:spectre_mnemonic),
@@ -47,7 +47,7 @@ defmodule SpectrePulse.MixProject do
     ]
   end
 
-  defp satellite_dep(name) do
+  defp satellite_dep(name, selector \\ [branch: "main"]) do
     variable = name |> Atom.to_string() |> String.upcase() |> Kernel.<>("_PATH")
 
     case System.get_env(variable) do
@@ -55,7 +55,7 @@ defmodule SpectrePulse.MixProject do
         {name, path: Path.expand(path, __DIR__), only: :test, runtime: false}
 
       _ ->
-        {name, github: "elchemista/#{name}", branch: "main", only: :test, runtime: false}
+        {name, [github: "elchemista/#{name}", only: :test, runtime: false] ++ selector}
     end
   end
 
@@ -65,7 +65,7 @@ defmodule SpectrePulse.MixProject do
         {:spectre, path: Path.expand(path, __DIR__), override: true}
 
       _unset ->
-        {:spectre, "~> 0.4.0"}
+        {:spectre, "~> 0.5.0"}
     end
   end
 

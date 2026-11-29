@@ -9,7 +9,7 @@ defmodule Spectre.Pulse.Stack do
 
   alias Spectre.Stack.DSL
 
-  @version "0.1.0"
+  @version "0.1.1"
 
   @doc false
   @spec manifest() :: keyword()
@@ -18,7 +18,7 @@ defmodule Spectre.Pulse.Stack do
       id: :pulse,
       version: @version,
       contract: 1,
-      spectre: "~> 0.4.0",
+      spectre: "~> 0.5.0",
       provides: [{:contract, {:pulse, 1}}, {:service, :pulse}],
       requires: [],
       conflicts: [],

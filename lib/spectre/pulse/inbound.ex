@@ -10,6 +10,7 @@ defmodule Spectre.Pulse.Inbound do
 
   alias Spectre.AgentRef
   alias Spectre.Input.Source
+  alias Spectre.Run.Value
   alias Spectre.Server.Registry, as: ServerRegistry
   alias Spectre.Pulse.Address
   alias Spectre.Pulse.Config
@@ -319,8 +320,9 @@ defmodule Spectre.Pulse.Inbound do
       type: envelope.payload.type,
       authenticated: authenticated?,
       binding: context.binding,
-      peer: context.peer,
-      verified: context.verified,
+      peer: if(Value.validate(context.peer) == :ok, do: context.peer),
+      verified:
+        Map.filter(context.verified, fn {key, value} -> Value.validate({key, value}) == :ok end),
       declared_metadata: envelope.metadata
     }
 
@@ -514,8 +516,12 @@ defmodule Spectre.Pulse.Inbound do
   end
 
   defp run_turn({:agent_server, server}, input, envelope) do
-    case Spectre.Server.input(server, %{input | raw: nil}) do
-      {:ok, id} -> {:ok, {:server_accepted, id}}
+    input = %{input | raw: nil}
+
+    with :ok <- Value.validate(input),
+         {:ok, id} <- Spectre.Server.input(server, input) do
+      {:ok, {:server_accepted, id}}
+    else
       {:error, reason} -> {:error, Error.not_sent(:inbound, reason, message_id: envelope.id)}
     end
   catch

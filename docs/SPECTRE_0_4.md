@@ -1,4 +1,4 @@
-# Pulse with Spectre 0.4 AgentServer
+# Pulse with Spectre AgentServer
 
 [README](../README.md) · [Migration](MIGRATING_TO_0_4.md) · [Public API](PUBLIC_API.md)
 
@@ -82,7 +82,7 @@ trusted_context = %{
 }
 {:ok, accepted} = Spectre.Pulse.receive(envelope, trusted_context, agent_server: server)
 interaction = accepted.interaction
-# accepted.turn is nil; responses arrive through the Server consumer.
+# The Server consumer receives responses for this interaction.
 ```
 
 `authenticated_peer` comes from the transport's verified authentication boundary;
@@ -91,18 +91,23 @@ validation, authorization, mapping and conversation scope run before enqueueing.
 The host resolves the correct Server and consumes its eventual responses. The
 receipt means input acceptance, not completion of the Agent's work.
 
-Without `agent_server:`, the retained bridge follows its existing Turn/Instance
-path. Existing Phoenix/Studio runtime and operations inspectors are not an
-automatically installed AgentServer registry or new authorization system. See
-[transport and legacy runtime material](TRANSPORTS_AND_LEGACY_RUNTIME.md),
-[Phoenix](PHOENIX.md), and [delivery/security](DELIVERY_AND_SECURITY.md).
+A host can pass the trusted `subject:` from its authenticated connection when
+it uses Spectre's registry. Pulse asks Spectre for the AgentServer that owns that
+subject. If the host supplies an `instance_supervisor:`, Pulse can ask Spectre
+to summon the AgentServer. The subject comes from the host's authorization
+context. See [Phoenix](PHOENIX.md) and [delivery and security](DELIVERY_AND_SECURITY.md).
 
-## Mounted Skill runtimes
+To route on the validated Pulse payload type, declare
+`on :work, pulse: "support.work"` in the Agent and implement its
+`handle_flow/3` callback in the Server.
 
-Use `pulse` in Skill Server callbacks with the same installed Stack. Each mount
-keeps its own state and checkpoint while sharing the root GAM Domain; mounting
-does not grant authority. A bound send remains governed and an uncertain transport outcome must be reconciled before another send. See the
-[core Skill ownership guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md).
+## Mounted Activities
+
+Use `pulse` in a mounted Activity's AgentServer callbacks with the same installed
+Stack. The mount keeps its own state and checkpoint while sharing the root GAM
+Domain. A bound send requires the root operation and the mount's matching
+`governed:` permission. Reconcile an uncertain transport outcome before
+retrying. [Core Activity guide](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/ACTIVITY_MOUNTS.md).
 
 ## Command lifecycle
 
@@ -111,5 +116,5 @@ in `handle_result/3`. Invalid input is reported as
 `{:error, {:tool_rejected, tool, operation, reason}}`. Recovery and acquired results
 remain scoped to the original command; native package calls outside the Server
 retain their own host boundary. See the
-[Server lifecycle](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md) and
-[Managed GAM guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/MANAGED_GAM.md).
+[Server lifecycle](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/STACK_TOOLS.md) and
+[Managed GAM guide](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/MANAGED_GAM.md).

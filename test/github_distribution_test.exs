@@ -28,7 +28,13 @@ defmodule SpectrePulse.GitHubDistributionTest do
 
         _ ->
           assert opts[:github] == "elchemista/#{repository}"
-          assert opts[:branch] == "main"
+
+          if name == :spectre_directive do
+            assert opts[:ref] =~ ~r/^[0-9a-f]{40}$/
+          else
+            assert opts[:branch] == "main"
+          end
+
           refute Keyword.has_key?(opts, :path)
       end
 
@@ -46,7 +52,7 @@ defmodule SpectrePulse.GitHubDistributionTest do
           opts
 
         _unset ->
-          assert {:spectre, "~> 0.4.0"} = dependency
+          assert {:spectre, "~> 0.5.0"} = dependency
           []
       end
 

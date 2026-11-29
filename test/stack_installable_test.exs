@@ -82,9 +82,9 @@ defmodule Spectre.Pulse.StackInstallableTest do
   test "publishes the common Stack contract" do
     assert {:ok, package} = V1.verify_installable(Spectre.Pulse)
     assert package.id == :pulse
-    assert package.version == "0.1.0"
+    assert package.version == "0.1.1"
     assert package.contract == 1
-    assert package.spectre == "~> 0.4.0"
+    assert package.spectre == "~> 0.5.0"
     assert package.dsl == StackAdapter
     assert package.operations == []
     assert package.actions == []
@@ -126,19 +126,6 @@ defmodule Spectre.Pulse.StackInstallableTest do
                module: Spectre.Pulse.EffectExecutor
              }
            ] = Spectre.EffectConfig.executors(Agent)
-  end
-
-  test "Stack-only Pulse handlers execute through the core effect lifecycle" do
-    assert {:ok, turn} = Spectre.turn(Agent, "send")
-    assert {:needs, %Spectre.Effect{kind: :pulse} = effect, staged} = turn.decision
-    assert effect.payload.type == "stack.message"
-
-    assert {:ok, completed} = Spectre.execute(Agent, staged, test_pid: self())
-    assert [%Spectre.Effect{kind: :pulse, status: :completed} = terminal] = completed.effects
-    assert %Spectre.Pulse.Receipt{via: :stack_test} = terminal.result
-    assert completed.state.pending_effects == []
-    effect_id = effect.id
-    assert_receive {:stack_pulse_delivered, %{id: ^effect_id}}
   end
 
   test "rejects duplicate package-local declarations" do

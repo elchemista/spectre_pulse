@@ -4,31 +4,11 @@ defmodule Spectre.Pulse.StudioOperationsTest do
   alias Spectre.Pulse.{AgentDescriptor, Codec.JSON, ConnectionRegistry, Envelope, Studio}
   alias Spectre.Router.SemanticCache
 
-  defmodule JournalStore do
-    def load(_input, _agent, opts) do
-      history =
-        case Keyword.fetch!(opts, :conversation_id) do
-          "malformed" ->
-            :invalid_history
+  defmodule Callbacks do
+    use Spectre.Server
 
-          "recent" ->
-            Enum.map(1..105, &%{user: "turn #{&1}", assistant: "reply"})
-
-          _ ->
-            [
-              :invalid_turn,
-              %{
-                at: ~U[2026-11-17 10:00:00Z],
-                user: String.duplicate("a", 8_001),
-                assistant: 123,
-                route: {:scope, :support},
-                events: [:delivered, true, nil, 12]
-              }
-            ]
-        end
-
-      {:ok, %Spectre.State{revision: 7, data: %{chat_history: history}}}
-    end
+    def handle_flow({:cache, :help}, _input, ctx), do: respond(ctx, "Help")
+    def handle_flow(route, input, ctx), do: super(route, input, ctx)
   end
 
   defmodule Activity do
@@ -36,10 +16,9 @@ defmodule Spectre.Pulse.StudioOperationsTest do
   end
 
   defmodule Agent do
-    use Spectre.Agent
+    use Spectre.Agent, server: Callbacks
     use Spectre.Pulse
 
-    state(JournalStore)
     activity(Activity, as: :inspection)
 
     pulsing do
@@ -47,12 +26,8 @@ defmodule Spectre.Pulse.StudioOperationsTest do
     end
 
     flow :cache do
-      on :help, regex: ~r/^help$/ do
-        run(:help)
-      end
+      on(:help, regex: ~r/^help$/)
     end
-
-    def help(_input, _context), do: "Help"
   end
 
   setup do
@@ -81,31 +56,39 @@ defmodule Spectre.Pulse.StudioOperationsTest do
     %{connection: connection}
   end
 
-  test "journal inspection bounds history and safely projects persisted values", ctx do
-    data = request(ctx.connection, "studio.journal.turns", %{"subject" => " archive "})
-    assert data["subject"] == "archive"
-    assert data["revision"] == 7
-    assert [%{}, turn] = data["turns"]
-    assert String.length(turn["user"]) == 8_000
-    assert turn["assistant"] == nil
-    assert turn["at"] == "2026-11-17T10:00:00Z"
-    assert turn["route"] == "{:scope, :support}"
-    assert turn["events"] == ["delivered"]
+  @tag :tmp_dir
+  test "journal inspection reads redacted diagnostics for the authenticated subject", ctx do
+    store =
+      start_supervised!({Spectre.Server.Store.Disk, path: Path.join(ctx.tmp_dir, "coordination")})
 
-    assert %{"count" => 0, "turns" => []} =
-             request(ctx.connection, "studio.journal.turns", %{"subject" => "malformed"})
+    subject = "studio-journal-#{System.unique_integer([:positive])}"
 
-    assert %{"count" => 100, "turns" => [%{"user" => "turn 6"} | _]} =
-             request(ctx.connection, "studio.journal.turns", %{
-               "subject" => "recent",
-               "limit" => 500
-             })
+    {:ok, server} =
+      Spectre.summon(
+        agent: Agent,
+        subject: subject,
+        identity: %{subject: subject},
+        consumer: self(),
+        checkpoint: {store, subject},
+        gam: [storage: {:disk, Path.join(ctx.tmp_dir, "gam")}],
+        assigns: %{secret: "private-studio-diagnostic"}
+      )
 
-    assert %{"count" => 1, "turns" => [%{"user" => "turn 105"}]} =
-             request(ctx.connection, "studio.journal.turns", %{
-               "subject" => "recent",
-               "limit" => 1
-             })
+    on_exit(fn -> Spectre.dismiss(Spectre.Server.Supervisor, server) end)
+    assert {:ok, interaction} = Spectre.Server.input(server, "help")
+    assert_receive {Spectre.Server, ^server, {:response, ^interaction, "Help", _}}, 2_000
+
+    data = request(ctx.connection, "studio.journal.turns", %{"subject" => " " <> subject <> " "})
+    assert data["subject"] == subject
+
+    assert %{"checkpoint" => %{"codec_valid" => true}, "coverage" => coverage} =
+             data["diagnostics"]
+
+    assert coverage["source"] == "retained_checkpoint"
+    refute Jason.encode!(data) =~ "private-studio-diagnostic"
+
+    assert %{"code" => "instance_not_found"} =
+             request(ctx.connection, "studio.journal.turns", %{"subject" => "unknown"}, :error)
   end
 
   test "compiled activity_mounts retain their provenance in Studio discovery", ctx do

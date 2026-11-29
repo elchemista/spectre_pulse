@@ -18,6 +18,7 @@ defmodule Spectre.Pulse.RuntimeInfoTest do
   alias Spectre.Pulse.RuntimeInfo
   alias Spectre.Pulse.RuntimeInfo.Request
   alias Spectre.Pulse.RuntimeInfo.Snapshot
+  alias Spectre.Server.Registry, as: ServerRegistry
 
   alias __MODULE__.Agent
 
@@ -29,7 +30,7 @@ defmodule Spectre.Pulse.RuntimeInfoTest do
 
     subject = {:studio_subject, System.unique_integer([:positive])}
     ref = Ref.new(Agent, subject)
-    {:ok, _owner} = Registry.register(registry, ref.key, ref)
+    {:ok, _owner} = Registry.register(registry, ServerRegistry.key(Agent, subject), ref)
 
     on_exit(fn -> ConnectionRegistry.clear_configuration(self()) end)
 
@@ -138,7 +139,9 @@ defmodule Spectre.Pulse.RuntimeInfoTest do
     agent_ref = Spectre.AgentRef.new(Agent, id: "runtime-info-ref")
     ref_subject = {:agent_ref_subject, context.subject}
     ref = Ref.new(agent_ref, ref_subject)
-    assert {:ok, _owner} = Registry.register(context.registry, ref.key, ref)
+
+    assert {:ok, _owner} =
+             Registry.register(context.registry, ServerRegistry.key(agent_ref, ref_subject), ref)
 
     assert {:ok, %{"agent_address" => "agent-ref:runtime-info-ref"}} =
              Pulse.runtime_info(agent_ref, ref_subject, instance_registry: context.registry)
@@ -240,7 +243,7 @@ defmodule Spectre.Pulse.RuntimeInfoTest do
     assert pid == inspect(self())
   end
 
-  test "reports missing and dead Instances without reading state", context do
+  test "reports missing and dead AgentServers without reading state", context do
     assert {:error, %Error{kind: :routing, reason: :instance_not_found}} =
              Pulse.runtime_info(Agent, {:missing, context.subject},
                instance_registry: context.registry

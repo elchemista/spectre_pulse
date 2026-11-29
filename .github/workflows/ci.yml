@@ -28,65 +28,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out compatible spectre_beam
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_beam
-          ref: 4ecb9154d52dad48982c4d1098698281a9a13982
-          path: _compat/spectre_beam
-          persist-credentials: false
-
-      - name: Check out compatible spectre_directive
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_directive
-          ref: e9f206592a9a8c63b2d59595a33f07dc50803c39
-          path: _compat/spectre_directive
-          persist-credentials: false
-
-      - name: Check out compatible spectre_kinetic
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_kinetic
-          ref: ee72c4924405328630e807893b23135e25c04511
-          path: _compat/spectre_kinetic
-          persist-credentials: false
-
-      - name: Check out compatible spectre_lens
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_lens
-          ref: 5cbab6e889519c98ae779a81774860f3027b5a98
-          path: _compat/spectre_lens
-          persist-credentials: false
-
-      - name: Check out compatible spectre_mnemonic
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_mnemonic
-          ref: 17a021e38c78adebf2e1e3dfe1eab2ff1bcc06f9
-          path: _compat/spectre_mnemonic
-          persist-credentials: false
-
-      - name: Check out compatible spectre_prism
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_prism
-          ref: 4862c4f6fbfe94a449451ec3bd7ebe340766ff4f
-          path: _compat/spectre_prism
-          persist-credentials: false
-
-      - name: Select compatible dependency sources
-        run: |
-          {
-            echo "SPECTRE_BEAM_PATH=$GITHUB_WORKSPACE/_compat/spectre_beam"
-            echo "SPECTRE_DIRECTIVE_PATH=$GITHUB_WORKSPACE/_compat/spectre_directive"
-            echo "SPECTRE_KINETIC_PATH=$GITHUB_WORKSPACE/_compat/spectre_kinetic"
-            echo "SPECTRE_LENS_PATH=$GITHUB_WORKSPACE/_compat/spectre_lens"
-            echo "SPECTRE_MNEMONIC_PATH=$GITHUB_WORKSPACE/_compat/spectre_mnemonic"
-            echo "SPECTRE_PRISM_PATH=$GITHUB_WORKSPACE/_compat/spectre_prism"
-          } >> "$GITHUB_ENV"
-
       - name: Set up Elixir and Erlang/OTP
         uses: erlef/setup-beam@v1
         with:
@@ -94,13 +35,13 @@ jobs:
           otp-version: ${{ env.OTP_VERSION }}
 
       - name: Install dependencies
-        run: mix deps.get
+        run: mix deps.get --check-locked
 
       - name: Run tests
         run: mix test
 
       - name: Verify published Spectre dependency
-        run: mix deps | grep -E '^\* spectre 0\.4\.[0-9]+ \(Hex package\)'
+        run: mix deps | grep -E '^\* spectre 0\.5\.[0-9]+ \(Hex package\)'
 
       - name: Run Credo (non-strict)
         run: mix credo
@@ -117,65 +58,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Check out compatible spectre_beam
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_beam
-          ref: 4ecb9154d52dad48982c4d1098698281a9a13982
-          path: _compat/spectre_beam
-          persist-credentials: false
-
-      - name: Check out compatible spectre_directive
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_directive
-          ref: e9f206592a9a8c63b2d59595a33f07dc50803c39
-          path: _compat/spectre_directive
-          persist-credentials: false
-
-      - name: Check out compatible spectre_kinetic
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_kinetic
-          ref: ee72c4924405328630e807893b23135e25c04511
-          path: _compat/spectre_kinetic
-          persist-credentials: false
-
-      - name: Check out compatible spectre_lens
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_lens
-          ref: 5cbab6e889519c98ae779a81774860f3027b5a98
-          path: _compat/spectre_lens
-          persist-credentials: false
-
-      - name: Check out compatible spectre_mnemonic
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_mnemonic
-          ref: 17a021e38c78adebf2e1e3dfe1eab2ff1bcc06f9
-          path: _compat/spectre_mnemonic
-          persist-credentials: false
-
-      - name: Check out compatible spectre_prism
-        uses: actions/checkout@v6
-        with:
-          repository: elchemista/spectre_prism
-          ref: 4862c4f6fbfe94a449451ec3bd7ebe340766ff4f
-          path: _compat/spectre_prism
-          persist-credentials: false
-
-      - name: Select compatible dependency sources
-        run: |
-          {
-            echo "SPECTRE_BEAM_PATH=$GITHUB_WORKSPACE/_compat/spectre_beam"
-            echo "SPECTRE_DIRECTIVE_PATH=$GITHUB_WORKSPACE/_compat/spectre_directive"
-            echo "SPECTRE_KINETIC_PATH=$GITHUB_WORKSPACE/_compat/spectre_kinetic"
-            echo "SPECTRE_LENS_PATH=$GITHUB_WORKSPACE/_compat/spectre_lens"
-            echo "SPECTRE_MNEMONIC_PATH=$GITHUB_WORKSPACE/_compat/spectre_mnemonic"
-            echo "SPECTRE_PRISM_PATH=$GITHUB_WORKSPACE/_compat/spectre_prism"
-          } >> "$GITHUB_ENV"
-
       - name: Set up Elixir and Erlang/OTP
         uses: erlef/setup-beam@v1
         with:
@@ -183,7 +65,7 @@ jobs:
           otp-version: ${{ env.OTP_VERSION }}
 
       - name: Install dependencies
-        run: mix deps.get
+        run: mix deps.get --check-locked
 
       - name: Run Dialyzer
         run: mix dialyzer

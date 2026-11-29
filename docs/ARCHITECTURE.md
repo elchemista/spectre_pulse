@@ -1,8 +1,8 @@
 # Spectre Pulse architecture
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
-Protocol and transport contracts remain supported. Instance, Work/Vigil and Studio runtime sections use their retained APIs; they do not automatically register or govern AgentServers.
+Pulse transports share one envelope protocol. See the [AgentServer guide](SPECTRE_0_4.md) for current host integration.
 
 Pulse keeps the network technical and the Agents autonomous:
 
@@ -27,7 +27,7 @@ This document describes ownership and internal layers. Use the
 | Connection principal, grants, and exposed Agents | Pulse connection boundary |
 | Physical route discovery and ordering | Pulse Discovery, Fabric, and Network |
 | HTTP, WebSocket, PubSub, BEAM, custom delivery | Transport binding |
-| Temporary OTP and Work/Vigil subscriptions | Pulse Monitoring |
+| Temporary OTP and Activity subscriptions | Pulse Monitoring |
 | Authentication credential validation | Host transport callback |
 
 Pulse has no Room, shared Task, Coordinator, Workflow, Store, Journal, semantic
@@ -86,7 +86,7 @@ Phoenix socket
   ├── Agent envelope → WebSocket binding → Pulse inbound bridge
   └── control frame  → Monitoring session
                          ├── OTP runtime snapshots
-                         └── Spectre Work/Vigil views
+                         └── Spectre Activity views
 ```
 
 The two lanes share the authenticated connection and exposed-Agent boundary but

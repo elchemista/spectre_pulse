@@ -2,8 +2,8 @@ defmodule Spectre.Pulse.Inbound.Result do
   @moduledoc """
   The local result of accepting an inbound Pulse envelope.
 
-  AgentServer acceptance sets `interaction` and leaves `turn` nil; its eventual
-  responses arrive through the Server consumer. Legacy delivery sets `turn`.
+  AgentServer acceptance sets `interaction`. The Server consumer receives responses
+  separately.
   """
 
   defstruct [

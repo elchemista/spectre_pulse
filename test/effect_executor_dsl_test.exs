@@ -111,67 +111,6 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
     assert routed_effect.scope == :agent
   end
 
-  test "effect builder scopes independent Instance lifecycle by Run", %{
-    input: input,
-    context: context
-  } do
-    first_context = %{
-      context
-      | opts: [instance_run_lifecycle?: true, run_id: "pulse-run-first"]
-    }
-
-    assert {:ok, first} =
-             EffectBuilder.stage(Agent, input, first_context,
-               to: :receiver,
-               type: "effects.first",
-               policy: :confirm_send
-             )
-
-    first_effect = Spectre.State.pending_effect(first.state, "pulse-run-first")
-    first_awaitable = Spectre.State.open_policy_awaitable(first.state, "pulse-run-first")
-
-    assert first_effect.run_id == "pulse-run-first"
-    assert first_awaitable.run_id == "pulse-run-first"
-    assert first.effects == [first_effect]
-
-    second_context = %{
-      context
-      | state: first.state,
-        opts: [instance_run_lifecycle?: true, run_id: "pulse-run-second"]
-    }
-
-    assert {:ok, second} =
-             EffectBuilder.stage(Agent, input, second_context,
-               to: :receiver,
-               type: "effects.second",
-               policy: :confirm_send
-             )
-
-    second_effect = Spectre.State.pending_effect(second.state, "pulse-run-second")
-    second_awaitable = Spectre.State.open_policy_awaitable(second.state, "pulse-run-second")
-
-    assert second_effect.run_id == "pulse-run-second"
-    assert second_awaitable.run_id == "pulse-run-second"
-    assert second.effects == [second_effect]
-
-    assert Enum.map(second.state.pending_effects, & &1.run_id) == [
-             "pulse-run-first",
-             "pulse-run-second"
-           ]
-
-    assert second.state.awaitables
-           |> Enum.filter(&(&1.status == :open))
-           |> Enum.map(& &1.run_id) == ["pulse-run-first", "pulse-run-second"]
-
-    assert {:error, {:pending_effect_not_resolved, id, :waiting_policy}} =
-             EffectBuilder.stage(Agent, input, %{first_context | state: second.state},
-               to: :receiver,
-               type: "effects.duplicate"
-             )
-
-    assert id == first_effect.id
-  end
-
   test "effect builder supports named, anonymous and MFA data builders", %{
     input: input,
     context: context
@@ -428,64 +367,6 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
              Handler.stage(input, context)
   end
 
-  test "executor delegates successful delivery to the canonical Spectre lifecycle", %{
-    input: input,
-    context: context
-  } do
-    assert {:ok, staged} =
-             EffectBuilder.stage(Agent, input, context,
-               to: :receiver,
-               type: "effects.perform",
-               data: %{value: 1}
-             )
-
-    route =
-      Route.new!(
-        id: "effect-route",
-        address: "spectre://effects/receiver",
-        transport: AcceptTransport,
-        target: self()
-      )
-
-    staged = %{staged | events: [%{type: :before_execution}], metadata: %{before: true}}
-
-    assert {:ok, executed} = Executor.execute(Agent, staged, routes: [route])
-
-    assert [%Spectre.Effect{status: :completed, result: %Spectre.Pulse.Receipt{}}] =
-             executed.effects
-
-    assert [%{type: :effect_completed, kind: :pulse, name: :send}] = executed.events
-    assert executed.metadata.before
-    assert executed.metadata.execution_transition
-
-    assert_receive {:effect_delivered, envelope}
-    assert envelope.id == hd(executed.effects).id
-    assert envelope.payload.type == "effects.perform"
-
-    assert {:ok, missing} = Executor.execute_pending(%Spectre.State{}, Agent, input: input)
-    assert [%{type: :effect_missing}] = missing.events
-
-    empty_result = %Spectre.Result{state: %Spectre.State{}, input: input}
-    assert {:ok, %Spectre.Result{}} = Executor.execute(Agent, empty_result)
-    assert {:ok, %Spectre.Result{}} = Spectre.Pulse.execute(Agent, empty_result)
-
-    empty_turn = Spectre.Turn.from_result(Agent, input, [], empty_result)
-    assert {:ok, %Spectre.Turn{}} = Executor.execute_turn(empty_turn)
-
-    ownerless_state = %{
-      staged.state
-      | pending_effects: [
-          %{Spectre.State.pending_effect(staged.state) | owner: nil}
-        ]
-    }
-
-    assert {:ok, ownerless} =
-             Executor.execute_pending(ownerless_state, Agent, routes: [route])
-
-    assert [%Spectre.Effect{status: :completed}] = ownerless.effects
-    assert_receive {:effect_delivered, _ownerless_envelope}
-  end
-
   test "executor uses only compiled Stack transports and validates restored effects", %{
     input: input,
     context: context
@@ -506,16 +387,16 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
 
     injected = String.to_atom("injected_#{System.unique_integer([:positive])}")
 
-    assert {:ok, _executed} =
-             Executor.execute(Agent, staged,
+    effect = Spectre.State.pending_effect(staged.state)
+
+    assert {:ok, %{status: :accepted}} =
+             Executor.deliver(Agent, effect, staged.state,
                routes: [route],
                transports: [%{id: injected, module: AcceptTransport}]
              )
 
     refute Map.has_key?(Fabric.transports(), injected)
     assert_receive {:effect_delivered, _envelope}
-
-    effect = Spectre.State.pending_effect(staged.state)
 
     assert {:error, %Error{reason: {:invalid_pulse_effect_payload, :invalid}}} =
              Executor.deliver(Agent, %{effect | payload: :invalid}, %Spectre.State{})
@@ -529,57 +410,9 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
 
     assert {:error, %Error{reason: {:invalid_options, :invalid}}} =
              Executor.deliver(Agent, effect, %Spectre.State{}, :invalid)
-
-    assert {:error, {:invalid_pulse_assigns, :invalid}} =
-             Executor.execute_pending(staged.state, Agent, assigns: :invalid)
   end
 
-  test "executor updates turns and records unambiguous delivery failure", %{
-    input: input,
-    context: context
-  } do
-    assert {:ok, staged} =
-             EffectBuilder.stage(Agent, input, context,
-               to: :receiver,
-               type: "effects.perform"
-             )
-
-    turn = Spectre.Turn.from_result(Agent, input, [], staged)
-
-    assert {:awaiting, ref} = turn.observable
-    assert %Spectre.Invocation{ref: ^ref, operation: {:pulse, :send}} = turn.boundary
-
-    route =
-      Route.new!(
-        address: "spectre://effects/receiver",
-        transport: AcceptTransport,
-        target: self()
-      )
-
-    assert {:ok, executed_turn} = Executor.execute_turn(turn, routes: [route])
-    assert {:completed, %Spectre.Effect{status: :completed}, _result} = executed_turn.decision
-    assert {:reply, output, completed_ref} = executed_turn.observable
-    assert output == executed_turn.result.reply_text
-    assert executed_turn.ref == completed_ref
-
-    assert %Spectre.Run.Boundary{
-             kind: :reply,
-             ref: ^completed_ref,
-             output: ^output
-           } = executed_turn.boundary
-
-    refute executed_turn.boundary == turn.boundary
-    refute completed_ref == turn.ref
-    assert_receive {:effect_delivered, _envelope}
-
-    assert {:ok, failed} = Executor.execute_pending(staged.state, Agent)
-    assert [%Spectre.Effect{status: :failed, error: %Error{}}] = failed.effects
-
-    assert [%{type: :effect_failed, kind: :pulse, name: :send, error: %Error{}}] =
-             failed.events
-  end
-
-  test "executor rejects policy, status, kind and origin violations", %{
+  test "executor rejects policy, status and kind violations", %{
     input: input,
     context: context
   } do
@@ -601,30 +434,6 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
       assert {:error, %Error{reason: ^reason}} =
                Executor.deliver(Agent, invalid, %Spectre.State{})
     end
-
-    assert {:error, {:effect_scope_missing, effect_id}} =
-             Executor.execute_pending(
-               %{staged.state | pending_effects: [%{effect | scope: nil}]},
-               Agent
-             )
-
-    assert effect_id == effect.id
-
-    assert {:error, {:effect_owner_mismatch, ^effect_id, String, Agent}} =
-             Executor.execute_pending(
-               %{staged.state | pending_effects: [%{effect | owner: String}]},
-               Agent
-             )
-
-    assert {:error,
-            {:effect_scope_unresolvable, ^effect_id, {:activity_mount, :missing}, _reason}} =
-             Executor.execute_pending(
-               %{
-                 staged.state
-                 | pending_effects: [%{effect | scope: {:activity_mount, :missing}}]
-               },
-               Agent
-             )
   end
 
   test "DSL rewrites pulse calls, route evidence and leaves unrelated AST untouched" do

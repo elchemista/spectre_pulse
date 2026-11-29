@@ -43,8 +43,12 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest.Callbacks do
   end
 end
 
+defmodule Spectre.Pulse.InboundEndpointFacadeTest.Server do
+  use Spectre.Server
+end
+
 defmodule Spectre.Pulse.InboundEndpointFacadeTest.BaseAgent do
-  use Spectre.Agent
+  use Spectre.Agent, server: Spectre.Pulse.InboundEndpointFacadeTest.Server
   use Spectre.Pulse
 
   pulsing do
@@ -53,24 +57,16 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest.BaseAgent do
   end
 
   flow :inbound do
-    on :perform, pulse: "inbound.perform" do
-      run(:perform)
-    end
+    on(:perform, pulse: "inbound.perform")
   end
-
-  def perform(input, _context), do: "received:" <> input.text
 end
 
 defmodule Spectre.Pulse.InboundEndpointFacadeTest.PlainAgent do
-  use Spectre.Agent
+  use Spectre.Agent, server: Spectre.Pulse.InboundEndpointFacadeTest.Server
 
   flow :plain do
-    on :perform, regex: ~r/./ do
-      run(:perform)
-    end
+    on(:perform, regex: ~r/./)
   end
-
-  def perform(input, _context), do: "plain:" <> input.text
 end
 
 defmodule Spectre.Pulse.InboundEndpointFacadeTest.ExternalDirectory do
@@ -162,6 +158,8 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
         payload: %{type: "inbound.perform", data: %{"text" => "work"}}
       )
 
+    server = start_supervised!({Spectre.Server, agent: BaseAgent})
+
     context = %{
       authenticated_identity: envelope.from,
       binding: :test,
@@ -169,7 +167,7 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
       verified: %{connection: :verified}
     }
 
-    %{envelope: envelope, context: context}
+    %{envelope: envelope, context: context, server: server}
   end
 
   test "endpoint dispatcher accepts every endpoint shape", %{envelope: envelope} do
@@ -242,7 +240,7 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
       canonical_sender: envelope.from,
       target: BaseAgent,
       input: %Spectre.Input{},
-      turn: %Spectre.Turn{},
+      interaction: "test-interaction",
       receipt: receipt
     }
 
@@ -396,25 +394,31 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
   end
 
   test "target resolvers normalize functions, modules, bare values and failures", %{
-    envelope: envelope
+    envelope: envelope,
+    server: server
   } do
     base = %{authenticated_identity: envelope.from, binding: :resolver}
 
-    assert {:ok, %InboundResult{target: BaseAgent}} =
+    assert {:ok, %InboundResult{target: {:agent_server, ^server}}} =
              Inbound.receive(envelope, base,
+               agent_server: server,
                target_resolver: fn _address, _context -> {:ok, BaseAgent} end
              )
 
-    assert {:ok, %InboundResult{target: BaseAgent}} =
+    assert {:ok, %InboundResult{target: {:agent_server, ^server}}} =
              Inbound.receive(envelope, base,
+               agent_server: server,
                target_resolver: fn _address, _context -> BaseAgent end
              )
 
     module_context =
       Map.put(base, :metadata, %{resolver_reply: {:ok, BaseAgent}})
 
-    assert {:ok, %InboundResult{target: BaseAgent}} =
-             Inbound.receive(envelope, module_context, target_resolver: Resolver)
+    assert {:ok, %InboundResult{target: {:agent_server, ^server}}} =
+             Inbound.receive(envelope, module_context,
+               agent_server: server,
+               target_resolver: Resolver
+             )
 
     failures = [
       {fn _address, _context -> {:error, :resolver_failed} end, :resolver_failed},
@@ -445,10 +449,14 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
 
   test "inbound enforces recipient and allowed payload types", %{
     envelope: envelope,
-    context: context
+    context: context,
+    server: server
   } do
     assert {:ok, %InboundResult{}} =
-             Inbound.receive(envelope, context, allowed_types: ["inbound.perform"])
+             Inbound.receive(envelope, context,
+               agent_server: server,
+               allowed_types: ["inbound.perform"]
+             )
 
     assert {:error, %Error{reason: {:payload_type_not_allowed, "inbound.perform"}}} =
              Inbound.receive(envelope, context, allowed_types: ["other.perform"])
@@ -464,13 +472,18 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
 
   test "authorization supports arity-two, arity-three, modules and all failures", %{
     envelope: envelope,
-    context: context
+    context: context,
+    server: server
   } do
     assert {:ok, %InboundResult{}} =
-             Inbound.receive(envelope, context, authorize: fn _envelope, _context -> true end)
+             Inbound.receive(envelope, context,
+               agent_server: server,
+               authorize: fn _envelope, _context -> true end
+             )
 
     assert {:ok, %InboundResult{}} =
              Inbound.receive(envelope, context,
+               agent_server: server,
                authorize: fn _envelope, _context, _target -> :ok end
              )
 
@@ -478,7 +491,10 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
       Map.put(context, :metadata, %{authorization_reply: true})
 
     assert {:ok, %InboundResult{}} =
-             Inbound.receive(envelope, module_context, authorize: Authorizer)
+             Inbound.receive(envelope, module_context,
+               agent_server: server,
+               authorize: Authorizer
+             )
 
     existing = Error.not_sent(:authorization, :existing)
 
@@ -521,35 +537,40 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
         payload: %{type: "plain.perform", data: "plain"}
       )
 
+    server =
+      start_supervised!(
+        Supervisor.child_spec({Spectre.Server, agent: PlainAgent}, id: PlainAgent)
+      )
+
     context = %{authenticated_identity: envelope.from, target: PlainAgent, binding: :scope}
 
     assert {:ok, peer} =
              Inbound.receive(envelope, context,
+               agent_server: server,
                target_identity: envelope.to,
                state_scope: :peer
              )
-
-    assert peer.turn.opts[:conversation_id] ==
-             {:pulse_peer, envelope.to, envelope.from}
 
     assert peer.input.source.conversation_id ==
              {:pulse_peer, envelope.to, envelope.from}
 
     assert {:ok, function_scope} =
              Inbound.receive(envelope, context,
+               agent_server: server,
                target_identity: envelope.to,
                state_scope: fn _target, _envelope, _context -> :function_scope end
              )
 
-    assert function_scope.turn.opts[:conversation_id] == :function_scope
+    assert function_scope.input.source.conversation_id == :function_scope
 
     assert {:ok, mfa_scope} =
              Inbound.receive(envelope, context,
+               agent_server: server,
                target_identity: envelope.to,
                state_scope: {Callbacks, :state_scope, [:extra]}
              )
 
-    assert mfa_scope.turn.opts[:conversation_id] == {:custom_scope, :scope, :extra}
+    assert mfa_scope.input.source.conversation_id == {:custom_scope, :scope, :extra}
 
     assert {:error, %Error{reason: :scope_failed}} =
              Inbound.receive(envelope, context,
@@ -572,9 +593,10 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
              )
   end
 
-  test "relates_to is Run correlation, not implicit Run resumption", %{
+  test "relates_to preserves envelope correlation across separate interactions", %{
     envelope: envelope,
-    context: context
+    context: context,
+    server: server
   } do
     correlated = %{
       envelope
@@ -582,13 +604,15 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
         relates_to: envelope.id
     }
 
-    assert {:ok, %InboundResult{} = first} = Inbound.receive(envelope, context)
-    assert {:ok, %InboundResult{} = second} = Inbound.receive(correlated, context)
+    assert {:ok, %InboundResult{} = first} =
+             Inbound.receive(envelope, context, agent_server: server)
 
-    assert second.turn.opts[:correlation_id] == envelope.id
-    assert second.turn.opts[:causation_id] == correlated.id
+    assert {:ok, %InboundResult{} = second} =
+             Inbound.receive(correlated, context, agent_server: server)
+
+    assert second.input.source.metadata.message_id == correlated.id
     assert second.input.source.metadata.correlation_id == envelope.id
-    refute second.turn.ref.run_id == first.turn.ref.run_id
+    refute second.interaction == first.interaction
   end
 
   test "inbound can target a supervised Spectre session process" do
@@ -599,13 +623,12 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
         payload: %{type: "plain.perform", data: "session"}
       )
 
-    {:ok, session} = Spectre.summon(agent: PlainAgent)
+    session =
+      start_supervised!(
+        Supervisor.child_spec({Spectre.Server, agent: PlainAgent}, id: PlainAgent)
+      )
 
-    on_exit(fn ->
-      if Process.alive?(session), do: GenServer.stop(session)
-    end)
-
-    assert {:ok, %InboundResult{target: ^session, receipt: receipt}} =
+    assert {:ok, %InboundResult{target: {:agent_server, ^session}, receipt: receipt}} =
              Inbound.receive(
                envelope,
                %{
@@ -617,21 +640,6 @@ defmodule Spectre.Pulse.InboundEndpointFacadeTest do
              )
 
     assert receipt.metadata.target == inspect(session)
-  end
-
-  test "inbound normalizes invalid host targets without leaking exceptions", %{envelope: envelope} do
-    assert {:error, %Error{outcome: :outcome_unknown, reason: reason}} =
-             Inbound.receive(
-               envelope,
-               %{
-                 authenticated_identity: envelope.from,
-                 target: fn -> :invalid_host end
-               },
-               target_identity: envelope.to
-             )
-
-    assert match?({:spectre_turn_exception, _exception}, reason) or
-             match?({:spectre_turn_exit, _kind, _reason}, reason)
   end
 
   test "explicit target configuration requires identity and accepts string keyed contexts", %{

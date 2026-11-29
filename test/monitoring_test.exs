@@ -16,6 +16,7 @@ defmodule Spectre.Pulse.MonitoringTest do
   alias Spectre.Pulse.Error
   alias Spectre.Pulse.Monitoring
   alias Spectre.Pulse.RuntimeInfo
+  alias Spectre.Server.Registry, as: ServerRegistry
 
   alias __MODULE__.Agent
 
@@ -25,7 +26,7 @@ defmodule Spectre.Pulse.MonitoringTest do
     start_supervised!({Registry, keys: :unique, name: registry})
     subject = "studio-monitor-#{System.unique_integer([:positive])}"
     ref = Ref.new(Agent, subject)
-    {:ok, _owner} = Registry.register(registry, ref.key, ref)
+    {:ok, _owner} = Registry.register(registry, ServerRegistry.key(Agent, subject), ref)
     descriptor = AgentDescriptor.for_agent(Agent) |> elem(1)
 
     on_exit(fn ->
@@ -198,14 +199,15 @@ defmodule Spectre.Pulse.MonitoringTest do
     assert dropped_updates >= 1
   end
 
-  test "reports a safe stream error when the Agent Instance disappears", context do
+  test "reports a safe stream error when the AgentServer disappears", context do
     ref = Ref.new(Agent, context.subject)
-    Registry.unregister(context.registry, ref.key)
+    key = ServerRegistry.key(Agent, context.subject)
+    Registry.unregister(context.registry, key)
     test_pid = self()
 
     instance =
       spawn(fn ->
-        {:ok, _owner} = Registry.register(context.registry, ref.key, ref)
+        {:ok, _owner} = Registry.register(context.registry, key, ref)
         send(test_pid, :monitoring_instance_ready)
         receive do: (:stop -> :ok)
       end)

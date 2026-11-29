@@ -1,8 +1,8 @@
 # Spectre Studio OTP runtime monitoring
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
-Protocol and transport contracts remain supported. Instance, Work/Vigil and Studio runtime sections use their retained APIs; they do not automatically register or govern AgentServers.
+Pulse transports share one envelope protocol. See the [AgentServer guide](SPECTRE_0_4.md) for current host integration.
 
 Pulse provides a temporary, connection-scoped stream of safe OTP process
 snapshots. Spectre Studio can enable it when an operator opens a LiveView panel
@@ -73,8 +73,8 @@ Access is deliberately composable per connection:
 | --- | --- |
 | `agent.runtime.read` | Live Instance subjects and one bounded OTP snapshot |
 | `agent.runtime.stream` | Repeating OTP snapshots (also requires runtime read) |
-| `agent.operations.read` | One bounded Work/Vigil view |
-| `agent.operations.stream` | Repeating Work/Vigil views |
+| `agent.operations.read` | One bounded Activity view |
+| `agent.operations.stream` | Repeating Activity views |
 | `ledger.read` | Persisted Journal turns |
 | `agent.semantic_cache.read` | Semantic-cache review candidates |
 | `agent.semantic_cache.write` | Edit mutable online semantic-cache rows |

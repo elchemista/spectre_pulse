@@ -1,8 +1,8 @@
 # Getting started with Spectre Pulse
 
-[Current README](../README.md) · [AgentServer 0.4](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
 
-Protocol and transport contracts remain supported. Instance, Work/Vigil and Studio runtime sections use their retained APIs; they do not automatically register or govern AgentServers.
+Pulse transports share one envelope protocol. See the [AgentServer guide](SPECTRE_0_4.md) for current host integration.
 
 This guide covers Agent authoring and local Agent-to-Agent communication. For a
 network connection start with the [Phoenix guide](PHOENIX.md) or the
@@ -221,7 +221,10 @@ end
 At delivery time Pulse merges local subscriptions, connected routes, and routes
 provided by the directory.
 
-## Route inbound work to a Subject-scoped Instance
+## Historical routing to a subject-scoped Instance
+
+This section describes Pulse 0.1.0 and its legacy Core runtime. For current
+subject-scoped routing, see [AgentServer ingress](SPECTRE_0_4.md#authenticated-ingress-into-the-existing-server).
 
 An authenticated inbound binding can target the Spectre Instance selected by an
 explicit `AgentRef + Subject`. The trusted host supplies the Subject; Pulse never

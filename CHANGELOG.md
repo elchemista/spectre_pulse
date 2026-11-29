@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1
+
+- Support Spectre 0.5.0 from Hex.
+- Monitor and operate AgentServers and their Activities using public Spectre APIs.
+- Route on Pulse payload types in declarative Agent flows.
+- Keep transport process handles out of AgentServer checkpoints.
+
 ## 0.1.0 — 2026-11-17
 
 ### Added

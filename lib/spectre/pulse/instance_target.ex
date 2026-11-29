@@ -149,9 +149,17 @@ defmodule Spectre.Pulse.InstanceTarget do
   @spec lookup(Ref.t(), atom()) :: {:ok, pid()} | {:error, Error.t()}
   defp lookup(ref, registry) do
     case Spectre.Server.Registry.lookup(ref.agent_ref, ref.subject, registry) do
-      {:ok, pid} -> {:ok, pid}
-      {:error, :server_not_found} -> {:error, Error.not_sent(:routing, :instance_not_found)}
-      {:error, reason} -> {:error, Error.not_sent(:routing, reason)}
+      {:ok, pid} ->
+        {:ok, pid}
+
+      {:error, :server_not_found} ->
+        {:error, Error.not_sent(:routing, :instance_not_found)}
+
+      {:error, :server_registry_unavailable} ->
+        {:error, Error.not_sent(:routing, :instance_registry_unavailable)}
+
+      {:error, reason} ->
+        {:error, Error.not_sent(:routing, reason)}
     end
   rescue
     ArgumentError -> {:error, Error.not_sent(:routing, :instance_registry_unavailable)}

@@ -10,20 +10,20 @@ Choose the guide for the runtime you use:
 
 | Integration | Guide |
 | --- | --- |
-| AgentServer helpers and authenticated ingress | [AgentServer 0.4](SPECTRE_0_4.md) |
+| AgentServer helpers and authenticated ingress | [AgentServer integration](SPECTRE_0_4.md) |
 | External human consent | [External approvals](EXTERNAL_APPROVALS.md) |
 | Native envelopes, local Agents and the retained action DSL | [Getting started](GETTING_STARTED.md) |
 | Phoenix Endpoint and authenticated WebSockets | [Phoenix](PHOENIX.md) |
 | Local, Node, REST, PubSub and custom adapters | [Connections and transports](CONNECTIONS_AND_TRANSPORTS.md) |
 | Delivery uncertainty, peer trust and correlation | [Delivery and security](DELIVERY_AND_SECURITY.md) |
 | Instance OTP process inspection | [Runtime monitoring](STUDIO_MONITORING.md) |
-| Retained Work/Vigil views and subscriptions | [Operational monitoring](STUDIO_OPERATIONS.md) |
-| Retained semantic cache, journals, Skills and Morph | [Studio inspection](STUDIO_INSPECTION.md) |
+| Retained Activity views and subscriptions | [Operational monitoring](STUDIO_OPERATIONS.md) |
+| Semantic cache, operational diagnostics and mounted Activities | [Studio inspection](STUDIO_INSPECTION.md) |
 
-The Instance and Studio examples use their retained runtime contracts. They do
-not automatically register or inspect AgentServers. For an AgentServer, resolve
-the actual Server in the authenticated host and pass `agent_server: server` to
-inbound delivery. Responses arrive asynchronously through its consumer.
+For current AgentServer ingress, resolve the subject in the authenticated host
+and pass `subject:` or `agent_server:` to inbound delivery. Studio monitoring
+uses the running AgentServer and its Activities. The examples below that use
+Turn/Effect APIs apply to Pulse 0.1.0 with the corresponding Core release.
 
 Native message delivery still uses the same versioned protocol:
 

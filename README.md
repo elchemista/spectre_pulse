@@ -6,20 +6,19 @@ technical delivery receipts. Native protocol and transport APIs remain useful
 without an AgentServer. Phoenix WebSocket, REST, PubSub and distributed Erlang
 adapters share these message semantics.
 
-With Spectre 0.4, a Stack supplies the `pulse` helper, an Agent supplies routes,
+With Spectre 0.5, a Stack supplies the `pulse` helper, an Agent supplies routes,
 and the AgentServer owns the conversation. Protocol/contact inspection is a
-cognitive command; an explicitly bound send becomes a GAM proposal. Existing
-Instance and Studio integrations remain available as separate runtime surfaces.
+cognitive command; an explicitly bound send becomes a GAM proposal. Pulse monitors AgentServers and their Activities through the public Spectre API.
 
 ## Installation
 
-Add the packages to your application:
+Add Spectre from Hex and Pulse from GitHub to your application.
 
 ```elixir
 defp deps do
   [
-    {:spectre, "~> 0.4.0"},
-    {:spectre_pulse, "~> 0.1.0"}
+    {:spectre, "~> 0.5.0"},
+    {:spectre_pulse, github: "elchemista/spectre_pulse", branch: "main"}
   ]
 end
 ```
@@ -83,7 +82,7 @@ Server and calls `Spectre.Pulse.receive(envelope, trusted_context,
 agent_server: server)`. Acceptance returns `result.interaction`; replies arrive
 asynchronously through the Server consumer. Do not derive authenticated identity
 from an unverified `envelope.from`. The [integration guide](docs/SPECTRE_0_4.md)
-spells out this boundary and the retained legacy paths.
+describes how to bind a transport to the Server.
 
 ## Ask a human through their personal agent
 
@@ -116,21 +115,21 @@ the human signing authority, and Pulse `accepted` receipts never count as consen
 - [External human approvals between AgentServers](docs/EXTERNAL_APPROVALS.md)
 - [AgentServer integration, helpers and authority](docs/SPECTRE_0_4.md)
 - [Migration from the 0.3 integration](docs/MIGRATING_TO_0_4.md)
-- [Standalone and retained runtime reference](docs/TRANSPORTS_AND_LEGACY_RUNTIME.md)
+- [Transport guide index](docs/TRANSPORTS_AND_LEGACY_RUNTIME.md)
 - [Public API](docs/PUBLIC_API.md) and [changelog](CHANGELOG.md)
-- [Governed Act Model](https://spectre.guide/en/governed-act-model) and [core tool lifecycle](https://github.com/elchemista/spectre/blob/0.4.0/docs/STACK_TOOLS.md)
+- [Governed Act Model](https://spectre.guide/en/governed-act-model) and [core tool lifecycle](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/STACK_TOOLS.md)
 
-## Use inside a reusable Skill
+## Use inside a reusable Activity
 
-The generated `pulse` helper also works in Skill Server callbacks using the same
+The generated `pulse` helper also works in callbacks for mounted AgentServers using the same
 Stack. Each mount has its own process, state and checkpoint; governed operations
 share the root AgentServer's GAM Domain and must satisfy both root operations
 and mount `governed:` permissions. See the
-[core Skill guide](https://github.com/elchemista/spectre/blob/0.4.0/docs/SKILLS.md) for ownership and consent.
+[core Activity guide](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/ACTIVITY_MOUNTS.md) for ownership and consent.
 
 ## Contributing
 
-Use Elixir 1.19 and OTP 28. For sibling 0.4 checkouts, select the sources explicitly:
+Use Elixir 1.19 and OTP 28. For sibling checkouts, select the sources explicitly:
 
 ```sh
 export SPECTRE_PATH=../spectre
@@ -148,7 +147,7 @@ mix docs --warnings-as-errors
 ```
 
 Satellite packages are test-only dependencies for ecosystem conformance. Without
-path overrides, the manifest selects their compatible Git branches. Phoenix
+path overrides, Mix resolves their compatible Git revisions from the lockfile. Phoenix
 integration tests use a host fixture; Pulse adds no Phoenix runtime dependency.
 
 ## Examples

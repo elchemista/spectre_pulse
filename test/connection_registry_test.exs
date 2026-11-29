@@ -1,5 +1,13 @@
+defmodule Spectre.Pulse.ConnectionRegistryTest.AgentOneServer do
+  use Spectre.Server
+
+  @impl true
+  def handle_flow({:studio, :ping}, _input, ctx), do: respond(ctx, "pong")
+  def handle_flow(route, input, ctx), do: super(route, input, ctx)
+end
+
 defmodule Spectre.Pulse.ConnectionRegistryTest.AgentOne do
-  use Spectre.Agent
+  use Spectre.Agent, server: Spectre.Pulse.ConnectionRegistryTest.AgentOneServer
   use Spectre.Pulse
 
   pulsing do
@@ -8,24 +16,13 @@ defmodule Spectre.Pulse.ConnectionRegistryTest.AgentOne do
   end
 
   flow :studio do
-    on :ping, pulse: "studio.ping" do
-      run(:ping)
-    end
+    on(:ping, pulse: "studio.ping")
   end
 
   flow :studio_cache do
-    on :cache_alpha, regex: ~r/^cache alpha$/ do
-      run(:ping)
-    end
-
-    on :cache_beta, regex: ~r/^cache beta$/ do
-      run(:ping)
-    end
+    on(:cache_alpha, regex: ~r/^cache alpha$/)
+    on(:cache_beta, regex: ~r/^cache beta$/)
   end
-
-  @doc false
-  @spec ping(Spectre.Input.t(), Spectre.Context.t()) :: String.t()
-  def ping(_input, _context), do: "pong"
 end
 
 defmodule Spectre.Pulse.ConnectionRegistryTest.AgentTwo do
@@ -212,6 +209,8 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
   test "the dependency-free Phoenix bridge opens a connection and pushes its manifest" do
     configure_authenticated_connection()
     assert {:ok, _subscription} = Spectre.Pulse.subscribe(AgentOne)
+    subject = "phoenix-ping-#{System.unique_integer([:positive])}"
+    server = summon_agent(subject, consumer: self())
 
     transport_info = %{
       endpoint: TestEndpoint,
@@ -220,7 +219,9 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
       connect_info: %{peer_data: %{address: {127, 0, 0, 1}}}
     }
 
-    assert {:ok, pending} = Socket.connect(transport_info, connection: :studio)
+    assert {:ok, pending} =
+             Socket.connect(transport_info, connection: :studio, inbound: [subject: subject])
+
     assert {:ok, state} = Socket.init(pending)
     assert_receive {:spectre_pulse_manifest, connection_id}
 
@@ -251,6 +252,8 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
 
     assert {:ok, %{"type" => "receipt", "receipt" => %{"status" => "accepted"}}} =
              Jason.decode(receipt)
+
+    assert_receive {Spectre.Server, ^server, {:response, _interaction, "pong", _metadata}}, 1_000
 
     denied_envelope = %{envelope | to: "spectre://connections/agent-two"}
     assert {:ok, denied_frame} = JSON.encode(denied_envelope, [])
@@ -544,14 +547,10 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
     assert :ok = Socket.terminate(:closed, state)
   end
 
-  test "Studio discovers active Instance subjects through an authorized control frame" do
+  test "Studio discovers active AgentServer subjects through an authorized control frame" do
     configure_monitoring_connection()
     subject = "discovered-#{System.unique_integer([:positive])}"
-    assert {:ok, instance} = Spectre.summon(agent: AgentOne, subject: subject)
-
-    on_exit(fn ->
-      if Process.alive?(instance), do: Process.exit(instance, :kill)
-    end)
+    summon_agent(subject)
 
     transport_info = %{
       endpoint: TestEndpoint,
@@ -671,11 +670,7 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
   test "Studio enables and disables live monitoring through Phoenix at runtime" do
     configure_monitoring_connection()
     subject = "phoenix-live-#{System.unique_integer([:positive])}"
-    assert {:ok, instance} = Spectre.summon(agent: AgentOne, subject: subject)
-
-    on_exit(fn ->
-      if Process.alive?(instance), do: Process.exit(instance, :kill)
-    end)
+    summon_agent(subject)
 
     transport_info = %{
       endpoint: TestEndpoint,
@@ -782,6 +777,14 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
              )
 
     assert ConnectionRegistry.specs() == []
+  end
+
+  defp summon_agent(subject, options \\ []) do
+    assert {:ok, server} =
+             Spectre.summon(Keyword.merge(options, agent: AgentOne, subject: subject))
+
+    on_exit(fn -> Spectre.dismiss(Spectre.Server.Supervisor, server) end)
+    server
   end
 
   defp configure_secure_connection do
