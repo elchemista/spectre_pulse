@@ -15,13 +15,13 @@ enter an Agent turn, prompt, or application flow.
 | `studio.semantic_cache.update` | `agent.semantic_cache.write` | The edited online cache example |
 | `studio.semantic_cache.verify` | `agent.semantic_cache.promote` | The verified/promoted example |
 | `studio.journal.turns` | `ledger.read` | A bounded AgentServer diagnostic snapshot |
-| `studio.skills.list` | `spectre.skill.read` | The Agent Definition's Skill mounts |
+| `studio.activities.list` | `spectre.activity.read` | The Agent Definition's Activity mounts |
 
 Successful replies use the request payload type plus `.result`. Safe failures
 use `.error`; both correlate through `relates_to`. The WebSocket receipt only
 confirms technical acceptance and is not the operation result.
 
-The bridge rejects the reserved Skill mutation and Morph proposal messages. Skills are declared by the host application.
+The bridge rejects requests to change an Activity mount. Activities are declared by the host application.
 
 ## Enable the panels
 
@@ -66,7 +66,7 @@ means the host descriptor did not advertise any capabilities.
   resolves the submitted label against the Agent rules without creating atoms;
   static dataset and route-example rows remain read-only.
 - Journal inspection returns the bounded operational diagnostic view from the subject owner. AgentServer verifies the caller.
-- The Skill inventory is the immutable Agent Definition projection. No module
+- The Activity inventory is the immutable Agent Definition projection. No module
   atom is created from client input.
 - OTP monitoring remains a separate temporary stream and publishes only the
   bounded `Process.info/2` allowlist. It never exposes mailbox contents, process

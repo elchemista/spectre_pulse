@@ -31,8 +31,8 @@ defmodule Spectre.Pulse.StudioOperationsTest do
     end
   end
 
-  defmodule Skill do
-    use Spectre.Skill, id: :studio_inspection
+  defmodule Activity do
+    use Spectre.Activity, id: :studio_inspection
   end
 
   defmodule Agent do
@@ -40,12 +40,7 @@ defmodule Spectre.Pulse.StudioOperationsTest do
     use Spectre.Pulse
 
     state(JournalStore)
-    skill(Skill, as: :inspection)
-
-    morph(
-      may_propose: [:mount_skill, :replace_skill],
-      within: [scopes: [:agent], prompt_tokens: 128]
-    )
+    activity(Activity, as: :inspection)
 
     pulsing do
       identity("spectre://studio-tests/agent")
@@ -113,18 +108,18 @@ defmodule Spectre.Pulse.StudioOperationsTest do
              })
   end
 
-  test "compiled skills retain their provenance in Studio discovery", ctx do
+  test "compiled activity_mounts retain their provenance in Studio discovery", ctx do
     assert %{
              "count" => 1,
-             "skills" => [
+             "activities" => [
                %{
                  "id" => "inspection",
-                 "module" => "Spectre.Pulse.StudioOperationsTest.Skill",
+                 "module" => "Spectre.Pulse.StudioOperationsTest.Activity",
                  "origin" => "compiled",
                  "definition_version" => 1
                }
              ]
-           } = request(ctx.connection, "studio.skills.list", %{})
+           } = request(ctx.connection, "studio.activities.list", %{})
   end
 
   test "promotion requires its own scope and pagination does not repeat cache rows", ctx do
@@ -172,8 +167,7 @@ defmodule Spectre.Pulse.StudioOperationsTest do
           {"semantic_cache.verify", %{}, "invalid_example_id"},
           {"journal.turns", [], "invalid_journal_request"},
           {"journal.turns", %{"subject" => " "}, "required"},
-          {"journal.turns", %{}, "required"},
-          {"morph.propose_skill", [], "invalid_morph_request"}
+          {"journal.turns", %{}, "required"}
         ] do
       assert %{"kind" => "request", "code" => ^code} =
                request(ctx.connection, "studio." <> operation, data, :error)
@@ -185,33 +179,9 @@ defmodule Spectre.Pulse.StudioOperationsTest do
              Studio.handle_frame(~s({"payload":{"type":"support.message"}}), ctx.connection)
   end
 
-  test "a Studio proposal cannot bypass an Instance's activation requirements", ctx do
-    subject = "studio-proposal-#{System.unique_integer([:positive])}"
-    assert {:ok, instance} = Spectre.summon(agent: Agent, subject: subject)
-    on_exit(fn -> if Process.alive?(instance), do: Process.exit(instance, :kill) end)
-    previous = Spectre.state(instance)
-
-    for action <- ["mount", "replace"] do
-      assert %{"kind" => "request", "code" => "morph_requires_definition_store"} =
-               request(
-                 ctx.connection,
-                 "studio.morph.propose_skill",
-                 %{
-                   "subject" => subject,
-                   "by" => "operator",
-                   "reason" => "Add reviewed support response",
-                   "mount_id" => "support",
-                   "match" => "help",
-                   "reply" => "Pending review",
-                   "action" => action,
-                   "scopes" => ["agent"],
-                   "token_cap" => 64
-                 },
-                 :error
-               )
-    end
-
-    assert Spectre.state(instance) == previous
+  test "Studio rejects a request to change an application's Activity mounts", ctx do
+    assert %{"code" => "activity_mount_not_supported"} =
+             request(ctx.connection, "studio.activity.mount", %{"mount" => "inspection"}, :error)
   end
 
   defp request(connection, type, data, outcome \\ :result) do

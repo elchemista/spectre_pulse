@@ -616,9 +616,13 @@ defmodule Spectre.Pulse.EffectExecutorDSLTest do
                Agent
              )
 
-    assert {:error, {:effect_scope_unresolvable, ^effect_id, {:skill, :missing}, _reason}} =
+    assert {:error,
+            {:effect_scope_unresolvable, ^effect_id, {:activity_mount, :missing}, _reason}} =
              Executor.execute_pending(
-               %{staged.state | pending_effects: [%{effect | scope: {:skill, :missing}}]},
+               %{
+                 staged.state
+                 | pending_effects: [%{effect | scope: {:activity_mount, :missing}}]
+               },
                Agent
              )
   end

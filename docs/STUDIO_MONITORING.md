@@ -78,7 +78,7 @@ Access is deliberately composable per connection:
 | `ledger.read` | Persisted Journal turns |
 | `agent.semantic_cache.read` | Semantic-cache review candidates |
 | `agent.semantic_cache.write` | Edit mutable online semantic-cache rows |
-| `spectre.skill.read` | Skill inventory |
+| `spectre.activity.read` | Activity inventory |
 | `spectre.morph.propose` | Governed Morph proposals |
 
 Omit a scope from the Pulse connection spec to remove that surface. The host

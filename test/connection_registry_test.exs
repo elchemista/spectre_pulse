@@ -365,7 +365,7 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
         from: "spectre://studio/operator-1",
         to: "spectre://connections/agent-one",
         act: :query,
-        payload: %{type: "studio.skills.list", data: %{}}
+        payload: %{type: "studio.activities.list", data: %{}}
       )
 
     assert {:ok, request_frame} = JSON.encode(request, [])
@@ -381,8 +381,8 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
 
     assert {:ok, response} = JSON.decode(response_frame, [])
     assert response.relates_to == request.id
-    assert response.payload.type == "studio.skills.list.result"
-    assert response.payload.data == %{"count" => 0, "skills" => []}
+    assert response.payload.type == "studio.activities.list.result"
+    assert response.payload.data == %{"count" => 0, "activities" => []}
 
     denied =
       Envelope.new!(
@@ -408,7 +408,7 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
         from: "spectre://studio/operator-1",
         to: "spectre://connections/agent-one",
         act: :request,
-        payload: %{type: "studio.skill.mount", data: %{}}
+        payload: %{type: "studio.activity.mount", data: %{}}
       )
 
     assert {:ok, reserved_frame} = JSON.encode(reserved, [])
@@ -418,8 +418,8 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
 
     assert_receive {:spectre_pulse_frame, reserved_error_frame}
     assert {:ok, reserved_error} = JSON.decode(reserved_error_frame, [])
-    assert reserved_error.payload.type == "studio.skill.mount.error"
-    assert reserved_error.payload.data["code"] == "skill_mount_requires_governed_morph"
+    assert reserved_error.payload.type == "studio.activity.mount.error"
+    assert reserved_error.payload.data["code"] == "activity_mount_not_supported"
 
     assert :ok = Socket.terminate(:closed, terminal_state)
   end
@@ -873,7 +873,7 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
              )
   end
 
-  defp configure_studio_connection(scopes \\ ["spectre.skill.read"]) do
+  defp configure_studio_connection(scopes \\ ["spectre.activity.read"]) do
     authenticator = fn credential, _context ->
       if get_in(credential, [:params, "token"]) == "private-token" do
         {:ok,
@@ -890,7 +890,7 @@ defmodule Spectre.Pulse.ConnectionRegistryTest do
 
     authorizer = fn _principal, _request -> {:ok, granted_scopes: scopes} end
 
-    assert "spectre.skill.read" in Studio.scopes()
+    assert "spectre.activity.read" in Studio.scopes()
 
     assert :ok =
              ConnectionRegistry.configure(

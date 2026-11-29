@@ -27,19 +27,16 @@ defmodule Spectre.Pulse.Studio do
   @cache_update "studio.semantic_cache.update"
   @cache_verify "studio.semantic_cache.verify"
   @journal_turns "studio.journal.turns"
-  @skills_list "studio.skills.list"
-  @skill_mount "studio.skill.mount"
-  @morph_propose "studio.morph.propose_skill"
+  @activity_mounts_list "studio.activities.list"
+  @mount "studio.activity.mount"
 
   @operations %{
     @cache_examples => "agent.semantic_cache.read",
     @cache_update => "agent.semantic_cache.write",
     @cache_verify => "agent.semantic_cache.promote",
     @journal_turns => "ledger.read",
-    @skills_list => "spectre.skill.read"
+    @activity_mounts_list => "spectre.activity.read"
   }
-
-  @reserved_operations [@skill_mount, @morph_propose]
 
   @default_cache_examples 5_000
   @max_cache_examples 5_000
@@ -60,7 +57,7 @@ defmodule Spectre.Pulse.Studio do
   def handle_frame(frame, %Connection{} = connection) when is_binary(frame) do
     case studio_payload_type(frame) do
       type when is_map_key(@operations, type) -> handle_operation(frame, connection, type)
-      type when type in @reserved_operations -> handle_reserved(frame, type)
+      @mount -> handle_reserved(frame, @mount)
       _other -> :not_studio
     end
   end
@@ -69,7 +66,7 @@ defmodule Spectre.Pulse.Studio do
   defp handle_reserved(frame, type) do
     with {:ok, envelope} <- JSON.decode(frame, []),
          {:ok, response} <-
-           response(envelope, type, {:error, :skill_mount_requires_governed_morph}),
+           response(envelope, type, {:error, :activity_mount_not_supported}),
          {:ok, encoded} <- JSON.encode(response, []) do
       {:ok, Receipt.accepted(envelope.id, via: :websocket, route_id: :spectre_studio), encoded}
     end
@@ -222,12 +219,12 @@ defmodule Spectre.Pulse.Studio do
   defp execute(@journal_turns, _agent, _data, _connection),
     do: {:error, :invalid_journal_request}
 
-  defp execute(@skills_list, agent, _data, _connection) do
+  defp execute(@activity_mounts_list, agent, _data, _connection) do
     with {:ok, definition} <- Spectre.Definition.fetch(agent) do
       {:ok,
        %{
-         "skills" => Enum.map(definition.skills, &skill/1),
-         "count" => length(definition.skills)
+         "activities" => Enum.map(definition.activity_mounts, &activity/1),
+         "count" => length(definition.activity_mounts)
        }}
     end
   end
@@ -401,8 +398,8 @@ defmodule Spectre.Pulse.Studio do
   defp put_update_attr(attrs, _key, nil), do: attrs
   defp put_update_attr(attrs, key, value), do: Map.put(attrs, key, value)
 
-  @spec skill(Spectre.Skill.Mount.t()) :: map()
-  defp skill(mount) do
+  @spec activity(Spectre.Activity.Mount.t()) :: map()
+  defp activity(mount) do
     %{
       "id" => wire_value(mount.id),
       "module" => inspect(mount.module),
