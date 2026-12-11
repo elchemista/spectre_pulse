@@ -80,10 +80,11 @@ envelope:
 {:ok, inbound} =
   Spectre.Pulse.receive(envelope, %{
     authenticated_identity: "spectre://acme/coordinator",
+    target: MyApp.Researcher,
     binding: :websocket,
     peer: peer,
     verified: %{tls: true}
-  })
+  }, agent_server: server)
 ```
 
 Pulse then:
@@ -93,8 +94,8 @@ Pulse then:
 3. resolves and validates `Envelope.to`;
 4. applies the connection and application authorization boundaries;
 5. creates a provider-neutral `Spectre.Input`;
-6. calls the Agent's normal `Spectre.turn/3` path;
-7. returns the normal turn and a technical receipt.
+6. queues the input through `Spectre.Server.input/3`;
+7. returns an interaction ID and a technical receipt. The Server consumer receives responses separately.
 
 Trusted data is projected under `input.meta.pulse`:
 

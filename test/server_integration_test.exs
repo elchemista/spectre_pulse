@@ -28,6 +28,7 @@ defmodule Spectre.Pulse.ServerIntegrationTest do
   alias Spectre.Pulse.{Envelope, Error}
   alias Spectre.Pulse.Inbound.Result
   alias Spectre.Server
+
   alias __MODULE__.Agent
 
   test "registered subject owners receive independent conversations" do

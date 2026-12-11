@@ -38,13 +38,16 @@ jobs:
         run: mix deps.get --check-locked
 
       - name: Run tests
-        run: mix test
+        run: mix test --warnings-as-errors
+
+      - name: Run the local agent demo
+        run: mix run examples/local_agents.exs
 
       - name: Verify published Spectre dependency
         run: mix deps | grep -E '^\* spectre 0\.5\.[0-9]+ \(Hex package\)'
 
-      - name: Run Credo (non-strict)
-        run: mix credo
+      - name: Run Credo
+        run: mix credo --strict
 
   dialyzer:
     name: Dialyzer

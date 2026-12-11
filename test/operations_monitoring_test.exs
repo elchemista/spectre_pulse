@@ -40,7 +40,6 @@ end
 defmodule Spectre.Pulse.OperationsMonitoringTest do
   use ExUnit.Case, async: false
 
-  alias Spectre.Server
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.ConnectionRegistry
   alias Spectre.Pulse.Error
@@ -51,6 +50,7 @@ defmodule Spectre.Pulse.OperationsMonitoringTest do
   alias Spectre.Pulse.Operations.View, as: OperationsView
   alias Spectre.Pulse.Phoenix.Socket
   alias Spectre.Pulse.WireValue
+  alias Spectre.Server
 
   alias __MODULE__.Agent
   alias __MODULE__.Endpoint

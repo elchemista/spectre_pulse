@@ -45,5 +45,10 @@ The example project verifies the mapping through Pulse JSON encoding, actual ExG
 ```sh
 cd examples/gip
 SPECTRE_PULSE_EX_GIP_PATH=/path/to/ex_gip mix deps.get
+SPECTRE_PULSE_EX_GIP_PATH=/path/to/ex_gip mix run demo.exs
 SPECTRE_PULSE_EX_GIP_PATH=/path/to/ex_gip mix test --warnings-as-errors
 ```
+
+The demo deliberately loses the first delivery reply. The caller follows
+the original GIP request ID and verifies receipt and completion. A retry
+reads the same result at sequence 3. [Guida pratica in italiano](../examples/gip/README.md)

@@ -1,12 +1,17 @@
 defmodule Spectre.Pulse.InstanceTarget do
   @moduledoc false
 
-  alias Spectre.Server.Ref
   alias Spectre.Pulse.Address
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.Connection
   alias Spectre.Pulse.ConnectionRegistry
   alias Spectre.Pulse.Error
+  alias Spectre.Server.Ref
+
+  @registry_errors %{
+    server_not_found: :instance_not_found,
+    server_registry_unavailable: :instance_registry_unavailable
+  }
 
   @enforce_keys [:agent, :address, :ref, :pid]
   defstruct [:agent, :address, :ref, :pid]
@@ -152,14 +157,8 @@ defmodule Spectre.Pulse.InstanceTarget do
       {:ok, pid} ->
         {:ok, pid}
 
-      {:error, :server_not_found} ->
-        {:error, Error.not_sent(:routing, :instance_not_found)}
-
-      {:error, :server_registry_unavailable} ->
-        {:error, Error.not_sent(:routing, :instance_registry_unavailable)}
-
       {:error, reason} ->
-        {:error, Error.not_sent(:routing, reason)}
+        {:error, Error.not_sent(:routing, Map.get(@registry_errors, reason, reason))}
     end
   rescue
     ArgumentError -> {:error, Error.not_sent(:routing, :instance_registry_unavailable)}
