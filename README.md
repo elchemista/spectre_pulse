@@ -116,6 +116,7 @@ the human signing authority, and Pulse `accepted` receipts never count as consen
 - [AgentServer integration, helpers and authority](docs/SPECTRE_0_4.md)
 - [Migration from the 0.3 integration](docs/MIGRATING_TO_0_4.md)
 - [Transport guide index](docs/TRANSPORTS_AND_LEGACY_RUNTIME.md)
+- [Signed GIP packets over authenticated Pulse channels](docs/GIP.md)
 - [Public API](docs/PUBLIC_API.md) and [changelog](CHANGELOG.md)
 - [Governed Act Model](https://spectre.guide/en/governed-act-model) and [core tool lifecycle](https://github.com/elchemista/spectre/blob/refs/tags/0.5.0/docs/STACK_TOOLS.md)
 

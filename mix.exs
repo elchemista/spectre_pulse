@@ -87,6 +87,7 @@ defmodule SpectrePulse.MixProject do
         "docs/STUDIO_INSPECTION.md",
         "docs/CONNECTIONS_AND_TRANSPORTS.md",
         "docs/DELIVERY_AND_SECURITY.md",
+        "docs/GIP.md",
         "docs/ARCHITECTURE.md",
         "docs/PUBLIC_API.md",
         "CHANGELOG.md",
@@ -110,6 +111,7 @@ defmodule SpectrePulse.MixProject do
         "Protocol and infrastructure": [
           "docs/CONNECTIONS_AND_TRANSPORTS.md",
           "docs/DELIVERY_AND_SECURITY.md",
+          "docs/GIP.md",
           "docs/ARCHITECTURE.md",
           "docs/PUBLIC_API.md"
         ],
@@ -158,6 +160,7 @@ defmodule SpectrePulse.MixProject do
         ],
         Transports: [
           Spectre.Pulse.Transport,
+          Spectre.Pulse.GIP,
           Spectre.Pulse.Transports.Local,
           Spectre.Pulse.Transports.Node,
           Spectre.Pulse.Transports.PubSub,
