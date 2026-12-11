@@ -1,9 +1,11 @@
 defmodule Spectre.Pulse.ApprovalTest do
   use ExUnit.Case, async: false
-  alias Spectre.Server
+  alias Spectre.GAM.Value
   alias Spectre.Pulse.{Approval, Envelope, Receipt, Route}
   alias Spectre.Pulse.Codec.JSON
   alias Spectre.Pulse.Transports.Local
+  alias Spectre.Pulse.Transports.REST
+  alias Spectre.Server
 
   defmodule Network do
     @behaviour Spectre.Pulse.Network
@@ -26,9 +28,7 @@ defmodule Spectre.Pulse.ApprovalTest do
           do: "customer-test-token",
           else: "owner-test-token"
 
-      Spectre.Pulse.Transports.REST.deliver(route, envelope,
-        headers: [{"authorization", "Bearer " <> token}]
-      )
+      REST.deliver(route, envelope, headers: [{"authorization", "Bearer " <> token}])
     end
   end
 
@@ -235,7 +235,7 @@ defmodule Spectre.Pulse.ApprovalTest do
       assert response.relates_to == request.id
 
       assert response.payload.data["request_digest"] ==
-               Spectre.GAM.Value.digest!(material)
+               Value.digest!(material)
 
       assert {:ok, _} = receive_local(decided, client, request.from)
 
@@ -330,7 +330,7 @@ defmodule Spectre.Pulse.ApprovalTest do
         {:ok, body} = :gen_tcp.recv(socket, String.to_integer(headers["content-length"]), 5_000)
 
         response =
-          Spectre.Pulse.Transports.REST.handle_request(body, headers, :loopback,
+          REST.handle_request(body, headers, :loopback,
             agent_server: server,
             target_identity: identity,
             target_resolver: fn _, _ -> {:ok, server} end,

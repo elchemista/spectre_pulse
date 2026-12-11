@@ -336,6 +336,7 @@ defmodule Spectre.Pulse.FullAgentEcosystemTest do
   alias Spectre.Pulse.FullAgentEcosystemTest.Probe
   alias Spectre.Pulse.FullAgentEcosystemTest.Stack
   alias Spectre.Stack.Definition
+  alias Spectre.Stack.Runtime
   alias SpectreDirective.Request
 
   setup do
@@ -391,7 +392,7 @@ defmodule Spectre.Pulse.FullAgentEcosystemTest do
            ]
 
     assert {:ok, stack_runtime} =
-             Spectre.Stack.Runtime.start_link(
+             Runtime.start_link(
                Stack,
                packages: [lens: [test_pid: self()]]
              )

@@ -160,6 +160,10 @@ defmodule Spectre.Pulse.ValueObjectsAndCodecTest do
     assert {:error, %Error{reason: {:json_codec_expected_binary, :not_binary}}} =
              JSON.decode(:not_binary, [])
 
+    without_id = envelope |> Envelope.to_wire() |> Map.delete("id") |> Jason.encode!()
+
+    assert {:error, %Error{reason: :missing_envelope_id}} = JSON.decode(without_id, [])
+
     invalid = %{envelope | metadata: %{callback: fn -> :ok end}}
 
     assert {:error, %Error{reason: {:metadata_not_encodable, _reason}}} =
@@ -439,6 +443,7 @@ defmodule Spectre.Pulse.ValueObjectsAndCodecTest do
 
   test "envelope validator rejects controlled field and metadata failures", %{envelope: envelope} do
     assert Validator.valid_id?(envelope.id)
+    refute Validator.valid_id?(envelope.id <> "\n")
     refute Validator.valid_id?("invalid")
     refute Validator.valid_id?(nil)
     assert {:ok, ^envelope} = Validator.validate(envelope)

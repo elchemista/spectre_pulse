@@ -1,12 +1,10 @@
 defmodule Spectre.Pulse.Executor do
   @moduledoc """
-  Thin execution aliases for `%Spectre.Effect{kind: :pulse}`.
+  Delivers a staged Pulse effect using the Agent's configured routes and network.
 
-  Stack-installed Agents register Pulse's effect executor, so new code uses
-  the canonical `Spectre.execute/3` boundary. `execute/3` and `execute_turn/2`
-  delegate to that durable boundary; `execute_pending/3` delegates to the pure
-  `Spectre.Execution` workflow and leaves persistence to its caller. Pulse
-  owns no parallel lifecycle.
+  For a governed send through an AgentServer callback, install Pulse in the
+  Stack and bind the `:send` helper to a GAM operation. The AgentServer manages
+  that operation and its approval lifecycle.
   """
 
   alias Spectre.Pulse.Config

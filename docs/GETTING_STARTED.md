@@ -1,278 +1,85 @@
 # Getting started with Spectre Pulse
 
-[Current README](../README.md) · [AgentServer integration](SPECTRE_0_4.md) · [Migration](MIGRATING_TO_0_4.md)
+Pulse delivers messages between agents. In this example, Anna asks Tao to
+research a topic. Anna's server asks for approval before sending. Tao's server
+receives the message and runs the matching flow.
 
-Pulse transports share one envelope protocol. See the [AgentServer guide](SPECTRE_0_4.md) for current host integration.
+## Run the local example
 
-This guide covers Agent authoring and local Agent-to-Agent communication. For a
-network connection start with the [Phoenix guide](PHOENIX.md) or the
-[connections and transports guide](CONNECTIONS_AND_TRANSPORTS.md).
+From the Pulse checkout, run these commands.
 
-## Choose how Pulse is installed in an Agent
-
-Pulse implements `Spectre.Stack.Installable`. A Stack is the preferred place to
-select the logical Pulse adapters shared by several Agents:
-
-```elixir
-defmodule MyApp.AI do
-  use Spectre.Stack
-
-  install Spectre.Pulse do
-    transport(:local, Spectre.Pulse.Transports.Local)
-    directory(MyApp.AgentDirectory)
-  end
-end
-
-defmodule MyApp.Agent do
-  use Spectre.Agent, stack: MyApp.AI
-end
-```
-
-Selecting the Stack binds Pulse configuration, the `pulse(...)` Flow handler,
-and the `:pulse` effect executor. Add `use Spectre.Pulse` after
-`use Spectre.Agent` when the Agent also needs the `pulsing`, `identity`,
-`contact`, `advertise`, or inbound authoring DSL:
-
-```elixir
-defmodule MyApp.Agent do
-  use Spectre.Agent, stack: MyApp.AI
-  use Spectre.Pulse
-end
-```
-
-The Stack contains no PID, URL, socket, credential, or physical route. The host
-application still starts one Pulse runtime so it can discover and subscribe
-Pulse-enabled Agents.
-
-## Build two local Agents
-
-The receiver declares a logical identity and maps one Pulse payload type to an
-ordinary Spectre flow:
-
-```elixir
-defmodule MyApp.Researcher do
-  use Spectre.Agent
-  use Spectre.Pulse
-
-  pulsing do
-    identity("spectre://acme/researcher")
-    advertise(capabilities: [:research])
-  end
-
-  flow :remote_requests do
-    on :research, pulse: "research.perform" do
-      run(:research)
-    end
-  end
-
-  def research(input, _context) do
-    %{
-      "status" => "accepted",
-      "topic" => input.text,
-      "message_id" => input.meta.pulse.message_id
-    }
-  end
-end
-```
-
-`pulse: "research.perform"` compiles to a normal deterministic Spectre metadata
-check. Pulse does not add a parallel semantic router.
-
-The sender stores only the recipient's logical address:
-
-```elixir
-defmodule MyApp.Coordinator do
-  use Spectre.Agent
-  use Spectre.Pulse
-
-  pulsing do
-    identity("spectre://acme/coordinator")
-
-    contact(:researcher, "spectre://acme/researcher",
-      display_name: "Researcher",
-      capabilities: [:research]
-    )
-  end
-
-  flow :delegation do
-    on :delegate, regex: ~r/^research:/ do
-      pulse(:researcher,
-        act: :request,
-        type: "research.perform",
-        build: :research_request,
-        expect: "research.completed"
-      )
-    end
-  end
-
-  def research_request(input, _context) do
-    %{"topic" => String.replace_prefix(input.text, "research:", "")}
-  end
-end
-```
-
-No transport appears in either Agent. Moving `MyApp.Researcher` from the local
-node to WebSocket, REST, or a custom transport does not change the Agent code or
-payload meaning.
-
-## Start the runtime
-
-Start one Pulse runtime in the host supervision tree:
-
-```elixir
-def start(_type, _args) do
-  children = [
-    {Spectre.Pulse, []}
-  ]
-
-  Supervisor.start_link(children,
-    strategy: :one_for_one,
-    name: MyApp.Supervisor
-  )
-end
-```
-
-Do not maintain an application-wide Agent list. Pulse discovers modules using
-`Spectre.Pulse`, validates that their explicit identities are unique, and creates
-their local subscriptions. Agent allow-lists belong to individual connection
-definitions because different connections may expose different subsets.
-
-## Send the staged Effect
-
-`pulse/2` does not perform I/O while Spectre is routing. It stages a normal
-`%Spectre.Effect{kind: :pulse, name: :send}`:
-
-```elixir
-{:ok, turn} = Spectre.turn(MyApp.Coordinator, "research:nautical market")
-{:needs, effect, staged_result} = turn.decision
-
-effect.payload.to
-# => "spectre://acme/researcher"
-```
-
-Use the ordinary Spectre execution boundary to deliver it:
-
-```elixir
-{:ok, final_result} = Spectre.execute(MyApp.Coordinator, staged_result)
-[%Spectre.Effect{status: :completed} = completed] = final_result.effects
-
-completed.result.via
-# => :local
-```
-
-`Spectre.execute/3` owns the normal policy and persistence lifecycle. Pulse does
-not add another store. `Spectre.Pulse.execute/3` and `execute_turn/2` remain thin
-compatibility aliases.
-
-The repository includes this flow as an executable example:
-
-```console
+```sh
+mix deps.get
 mix run examples/local_agents.exs
 ```
 
-## Identity
+The example starts two Spectre Servers on the same BEAM node. It prints the
+approval, the delivery acknowledgement and Tao's reply. The script confirms the
+operation as the demo operator. In an application, display the proposal and use
+the authenticated operator's decision.
 
-`identity/1` is optional. Without it Pulse derives a stable 128-bit logical
-address from the Agent module:
+[Runnable example](../examples/local_agents.exs)
 
-```elixir
-Spectre.Pulse.Address.for_agent(MyApp.Coordinator)
-# => "spectre://pulse/4f...32-lowercase-hex-digits..."
-```
+## Follow the message
 
-Use an explicit address for a public human-readable identity or when the
-identity must survive a module rename. An address is not an authentication
-credential.
+1. **Identify the agents.** Anna uses `spectre://example/anna` and Tao uses
+   `spectre://example/tao`. These are logical addresses. In the demo the
+   address resolves to a mailbox on the same node.
+2. **Choose a message type.** Anna sends a `research.perform` request with the
+   topic in the payload. Tao has a flow that matches this type.
+3. **Allow the operation.** The Stack binds the send helper to the
+   `:send_research` GAM operation. Anna's server asks for confirmation because
+   the host configures that operation with `confirm: true`.
+4. **Deliver and react.** Pulse resolves Tao's local subscription. Tao's
+   Spectre Server receives an input and produces its own reply. That reply
+   is separate from the acknowledgement that Pulse delivered the message.
 
-## Contacts and directories
+## Read the two short declarations
 
-Contacts are Agent-owned logical values. Physical routes remain infrastructure:
-
-```elixir
-Spectre.Pulse.contacts({MyApp.Coordinator, state})
-Spectre.Pulse.resolve({MyApp.Coordinator, state}, :researcher)
-Spectre.Pulse.find_contacts({MyApp.Coordinator, state}, capability: :research)
-Spectre.Pulse.remember_contact(state, contact)
-Spectre.Pulse.forget_contact(state, :researcher)
-```
-
-An application directory can resolve service-like names:
+The Stack gives Anna's server a governed `:send` helper.
 
 ```elixir
-defmodule MyApp.AgentDirectory do
-  @behaviour Spectre.Pulse.Directory
-
-  @impl true
-  def resolve(:researcher, _opts),
-    do: {:ok, "spectre://services/researcher"}
-
-  def resolve(_reference, _opts), do: :error
+defmodule MyApp.Stack do
+  use Spectre.Stack
+  install(Spectre.Pulse, bind: [send: :send_research])
 end
 ```
 
-Configure the contract, not its routes, in the Agent:
+Anna's server uses `use Spectre.Server, tools: MyApp.Stack` and calls the helper
+inside its flow. The recipient address and message type go in the request.
 
 ```elixir
-pulsing do
-  directory(MyApp.AgentDirectory)
-end
+pulse(ctx,
+  {:send,
+   %{
+     to: "spectre://example/tao",
+     act: :request,
+     payload: %{type: "research.perform", data: "nautical market"}
+   }},
+  on_result: :sent
+)
 ```
 
-At delivery time Pulse merges local subscriptions, connected routes, and routes
-provided by the directory.
-
-## Historical routing to a subject-scoped Instance
-
-This section describes Pulse 0.1.0 and its legacy Core runtime. For current
-subject-scoped routing, see [AgentServer ingress](SPECTRE_0_4.md#authenticated-ingress-into-the-existing-server).
-
-An authenticated inbound binding can target the Spectre Instance selected by an
-explicit `AgentRef + Subject`. The trusted host supplies the Subject; Pulse never
-infers it from a sender, address, or conversation:
+Tao's agent matches the message type with `on(:research, pulse: "research.perform")`.
+Its server implements `handle_flow/3` and reads the topic from `input.text`.
+The host starts Tao's server and binds the live process to the local address.
 
 ```elixir
-{:ok, inbound} =
-  Spectre.Pulse.receive(envelope, %{
-    authenticated_identity: envelope.from,
-    target: MyApp.Researcher,
-    subject: Spectre.Subject.new(customer_id),
-    instance_supervisor: MyApp.SpectreSupervisor
-  })
-
-%Spectre.Instance.Ref{} = Spectre.Instance.ref(inbound.target)
+{:ok, tao} = Spectre.Server.start_link(agent: MyApp.Tao, consumer: self())
+{:ok, _endpoint} = Spectre.Pulse.Local.subscribe(MyApp.Tao, inbound: [agent_server: tao])
 ```
 
-The Instance owns state, mailbox fairness, Runs, and inference lifecycle. Pulse
-only authenticates, validates, resolves, and maps the inbound envelope. If
-`:subject` is omitted, module and process target behavior remains available.
+The Agent's `pulsing` block configures its address and can also declare
+contacts or a discovery directory. To expose agents across different nodes,
+configure the corresponding connection in the host. A `spectre://` address
+identifies the intended agent. The connection supplies authentication.
 
-Outbound Pulse Effects staged inside an Instance inherit the current `run_id`.
-Independent Subject Runs can therefore wait on independent Pulse Invocations or
-policy gates.
+[AgentServer integration](SPECTRE_0_4.md) · [Connections and transports](CONNECTIONS_AND_TRANSPORTS.md)
 
-## Correlation and expectations
+## Try messages that carry a GIP request
 
-A response is a new envelope whose `relates_to` references an earlier message.
-It never mutates or synchronously completes the original envelope:
+Use Pulse to carry a signed GIP request when a service needs to govern its own
+capability execution and publish a verifiable outcome. The second demo shows
+how to recover that outcome after a lost response.
 
-```elixir
-case Spectre.Pulse.correlate(state, incoming_envelope) do
-  {:ok, new_state, resolved_expectation} ->
-    persist(new_state, resolved_expectation)
-
-  :unmatched ->
-    :ok
-end
-```
-
-`expect:` stores a pure `%Spectre.Pulse.Expectation{}` in the sender's
-`Spectre.State`. It does not create a remote task, timer, room, or session.
-
-## Next steps
-
-- Connect Studio or another system through [Phoenix WebSocket](PHOENIX.md).
-- Observe OTP process health through [runtime monitoring](STUDIO_MONITORING.md).
-- Observe active Work and Vigil loops through
-  [operations monitoring](STUDIO_OPERATIONS.md).
-- Add remote routes through [connections and transports](CONNECTIONS_AND_TRANSPORTS.md).
-- Review [delivery and security](DELIVERY_AND_SECURITY.md) before production exposure.
+[GIP over Pulse guide](GIP.md) · [Delivery and security](DELIVERY_AND_SECURITY.md)

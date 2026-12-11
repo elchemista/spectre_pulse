@@ -10,12 +10,12 @@ end
 defmodule Spectre.Pulse.InstancesTest do
   use ExUnit.Case, async: false
 
-  alias Spectre.Server.Ref
   alias Spectre.Pulse.AgentDescriptor
   alias Spectre.Pulse.ConnectionRegistry
   alias Spectre.Pulse.Error
   alias Spectre.Pulse.Instances
   alias Spectre.Pulse.RuntimeInfo
+  alias Spectre.Server.Ref
 
   alias __MODULE__.Agent
 

@@ -38,6 +38,7 @@ defmodule Spectre.Pulse do
   alias Spectre.Pulse.Protocol
   alias Spectre.Pulse.Runtime
   alias Spectre.Pulse.RuntimeInfo
+  alias Spectre.Pulse.ServerTool
   alias Spectre.Pulse.Stack, as: StackAdapter
   alias Spectre.Pulse.State, as: PulseState
   alias Spectre.State
@@ -52,13 +53,15 @@ defmodule Spectre.Pulse do
   @impl Spectre.Stack.Installable
   def compile(opts, block, caller), do: StackAdapter.compile(opts, block, caller)
 
+  @doc "Registers Pulse discovery tools and the explicitly bound sending operation."
+  @spec tools(map()) :: %{pulse: map()}
   @impl Spectre.Stack.Installable
-  def tools(config), do: Spectre.Pulse.ServerTool.tools(config)
+  def tools(config), do: ServerTool.tools(config)
 
   @doc "Registers explicitly bound messages for managed GAM execution."
   @spec effects(map()) :: map()
   @impl Spectre.Stack.Installable
-  def effects(config), do: Spectre.Pulse.ServerTool.effects(config)
+  def effects(config), do: ServerTool.effects(config)
 
   @doc """
   Starts the host Pulse runtime.
@@ -132,7 +135,7 @@ defmodule Spectre.Pulse do
           {:ok, Envelope.t()} | {:error, Spectre.Pulse.Error.t()}
   def envelope(attrs), do: Envelope.new(attrs)
 
-  @doc "Runs the secure inbound bridge and ordinary `Spectre.turn/3`."
+  @doc "Authenticates an inbound envelope and queues the input on a Spectre Server."
   @spec receive(Envelope.t() | map(), map() | keyword(), keyword()) ::
           {:ok, Spectre.Pulse.Inbound.Result.t()} | {:error, Spectre.Pulse.Error.t()}
   def receive(envelope, inbound_context, opts \\ []),

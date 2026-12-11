@@ -10,9 +10,8 @@ defmodule Spectre.Pulse.Inbound do
 
   alias Spectre.AgentRef
   alias Spectre.Input.Source
-  alias Spectre.Run.Value
-  alias Spectre.Server.Registry, as: ServerRegistry
   alias Spectre.Pulse.Address
+  alias Spectre.Pulse.Approval
   alias Spectre.Pulse.Config
   alias Spectre.Pulse.Envelope
   alias Spectre.Pulse.Error
@@ -20,6 +19,8 @@ defmodule Spectre.Pulse.Inbound do
   alias Spectre.Pulse.InboundContext
   alias Spectre.Pulse.Options
   alias Spectre.Pulse.Receipt
+  alias Spectre.Run.Value
+  alias Spectre.Server.Registry, as: ServerRegistry
 
   @typep callback_label :: :authorization | :input_mapper | :state_scope | :target_resolver
 
@@ -33,7 +34,7 @@ defmodule Spectre.Pulse.Inbound do
          {:ok, envelope} <- Envelope.new(envelope, opts),
          {:ok, canonical_sender, authenticated?} <-
            authenticate_sender(envelope, context, opts),
-         :ok <- Spectre.Pulse.Approval.validate_ingress(envelope, authenticated?),
+         :ok <- Approval.validate_ingress(envelope, authenticated?),
          {:ok, logical_target} <- resolve_target(envelope.to, context, opts),
          {:ok, config} <- target_config(logical_target, context, opts),
          :ok <- ensure_recipient(envelope.to, config.identity),
@@ -512,7 +513,7 @@ defmodule Spectre.Pulse.Inbound do
 
   defp run_turn({:agent_server, server}, _input, %{payload: %{type: type}} = envelope)
        when type in ~w(approval.request approval.presented approval.decision approval.cancelled) do
-    Spectre.Pulse.Approval.accept(server, envelope)
+    Approval.accept(server, envelope)
   end
 
   defp run_turn({:agent_server, server}, input, envelope) do
