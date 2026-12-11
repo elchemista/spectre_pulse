@@ -55,10 +55,13 @@ operation and confirmation policy:
 ```
 
 AgentServer creates its GAM boundary and frozen presentation automatically.
-After admission, the registered Pulse adapter dispatches the committed request.
-The trusted context includes `:agent` and a stable UUIDv7 `:command_id`. Pulse pins
-both string/atom forms of sender and id before using the real network dispatcher.
-It validates the id before making a transport attempt.
+During preparation, the Pulse adapter creates a UUIDv7 for the envelope and
+stores it with the arguments that GAM freezes for approval. After admission,
+Spectre supplies its own act reference as the command ID. Pulse uses the
+prepared message ID on the wire, so each execution of that admitted act refers
+to the same message. A host calling the native executor can supply a trusted
+UUIDv7 command ID directly. Pulse derives the sender from the configured agent
+and validates the envelope before dispatch.
 
 A successful native execution result contains only `message_id`, `status`, `via`,
 `route_id` and ISO `accepted_at`. Error maps retain `outcome: :not_sent` or

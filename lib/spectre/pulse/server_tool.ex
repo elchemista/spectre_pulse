@@ -69,11 +69,9 @@ defmodule Spectre.Pulse.ServerTool do
   def prepare(:send, [attrs], trusted) when is_map(attrs) do
     with true <- Map.keys(attrs) -- [:to, :act, :payload, :relates_to, :metadata] == [],
          {:ok, config} <- Config.fetch(trusted.agent),
-         {:ok, envelope} <-
-           Envelope.new(
-             Map.merge(attrs, %{from: config.identity, id: "00000000-0000-7000-8000-000000000001"})
-           ) do
-      {:ok, envelope |> Envelope.to_wire() |> Map.delete("id")}
+         {:ok, envelope} <- Envelope.new(Map.put(attrs, :from, config.identity)) do
+      args = envelope |> Envelope.to_wire() |> Map.delete("id")
+      {:ok, Map.put(args, "pulse_message_id", envelope.id)}
     else
       false ->
         {:error, :unsupported_pulse_fields}
@@ -122,15 +120,26 @@ defmodule Spectre.Pulse.ServerTool do
 
   defp admitted_envelope(attrs, %{command_id: id} = context) when is_binary(id) do
     with {:ok, config} <- Config.fetch(context.agent) do
+      message_id = message_id(id, attrs)
+
       attrs
-      |> Map.drop([:id, :from, "id", "from"])
-      |> Map.merge(%{"id" => id, "from" => config.identity})
+      |> Map.drop([:id, :from, "id", "from", "pulse_message_id"])
+      |> Map.merge(%{"id" => message_id, "from" => config.identity})
       |> Envelope.new()
     end
   end
 
   defp admitted_envelope(_attrs, _context),
     do: {:error, Error.not_sent(:validation, :command_id_required)}
+
+  # GAM freezes the prepared payload and supplies its act reference as the command ID.
+  defp message_id("act:" <> <<digest::binary-size(64)>> = reference, attrs) do
+    if Regex.match?(~r/\A[0-9a-f]{64}\z/, digest),
+      do: Map.get(attrs, "pulse_message_id"),
+      else: reference
+  end
+
+  defp message_id(command_id, _attrs), do: command_id
 
   defp project_receipt(receipt) do
     result = %{

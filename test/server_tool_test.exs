@@ -1,7 +1,7 @@
 defmodule Spectre.Pulse.ServerToolTest do
   use ExUnit.Case, async: true
   alias Spectre.GAM.Value
-  alias Spectre.Pulse.{Config, Envelope, Error, Receipt, ServerTool}
+  alias Spectre.Pulse.{Config, Envelope, Error, Receipt, ServerTool, Validator}
   alias Spectre.Stack.Effects
 
   test "managed message registration remains opt-in" do
@@ -77,9 +77,36 @@ defmodule Spectre.Pulse.ServerToolTest do
     assert {:ok, args} = ServerTool.prepare(:send, [attrs], %{agent: Agent})
     assert args["from"] == config.identity
     refute Map.has_key?(args, "id")
+    assert Validator.valid_id?(args["pulse_message_id"])
 
     assert {:error, :unsupported_pulse_fields} =
              ServerTool.prepare(:send, [Map.put(attrs, :network, __MODULE__)], %{agent: Agent})
+
+    assert {:error, :unsupported_pulse_fields} =
+             ServerTool.prepare(:send, [Map.put(attrs, :id, args["pulse_message_id"])], %{
+               agent: Agent
+             })
+  end
+
+  test "a managed act delivers with the UUIDv7 frozen in its approved arguments" do
+    attrs = %{to: "spectre://test/receiver", payload: %{type: "support.message", data: "Hello"}}
+
+    assert {:ok, %{"pulse_message_id" => id} = args} =
+             ServerTool.prepare(:send, [attrs], %{agent: DeliveryAgent})
+
+    context = %{agent: DeliveryAgent, command_id: "act:" <> String.duplicate("a", 64)}
+
+    for _attempt <- 1..2 do
+      assert {:ok, %{message_id: ^id, status: :accepted}} =
+               ServerTool.execute_effect(:send, args, context)
+
+      assert_received {:pulse_delivery_attempt, %{id: ^id, from: "spectre://test/sender"}}
+    end
+
+    assert {:error, :definitive_no_effect, %{outcome: :not_sent}} =
+             ServerTool.execute_effect(:send, Map.delete(args, "pulse_message_id"), context)
+
+    refute_received {:pulse_delivery_attempt, _}
   end
 
   test "authenticated inbound queues on a real AgentServer" do
