@@ -11,7 +11,7 @@ defmodule PulseGIPExample.Demo do
   @beta %{address: "spectre://beta/gateway", domain: "https://beta.example"}
   @edge "alpha-beta"
 
-  @doc "Starts two gateways and sends signed GIP packets through Pulse envelopes."
+  @doc "Recovers a signed observation using its original request handle after a lost reply."
   @spec run() :: :ok
   def run do
     keys = Example.keys()

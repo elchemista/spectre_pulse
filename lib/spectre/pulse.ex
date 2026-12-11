@@ -53,6 +53,8 @@ defmodule Spectre.Pulse do
   @impl Spectre.Stack.Installable
   def compile(opts, block, caller), do: StackAdapter.compile(opts, block, caller)
 
+  @doc "Registers Pulse discovery tools and the explicitly bound sending operation."
+  @spec tools(map()) :: %{pulse: map()}
   @impl Spectre.Stack.Installable
   def tools(config), do: ServerTool.tools(config)
 

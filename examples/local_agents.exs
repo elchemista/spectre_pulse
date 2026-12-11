@@ -8,6 +8,10 @@ defmodule PulseExample.AnnaServer do
   @moduledoc false
   use Spectre.Server, tools: PulseExample.Stack
 
+  @doc "Stages a governed Pulse send for the requested research topic."
+  @spec handle_flow({:delegation, :delegate}, Spectre.Input.t(), Spectre.Context.t()) ::
+          Spectre.Context.t()
+  @impl Spectre.Server
   def handle_flow({:delegation, :delegate}, input, ctx) do
     topic = String.replace_prefix(input.text, "research:", "")
 
@@ -23,6 +27,9 @@ defmodule PulseExample.AnnaServer do
     )
   end
 
+  @doc "Reports the delivery result after the local GAM decision."
+  @spec handle_result(:sent, term(), Spectre.Context.t()) :: Spectre.Context.t()
+  @impl Spectre.Server
   def handle_result(:sent, {:governed, %{outcome: %{status: :succeeded}}}, ctx),
     do: respond(ctx, "Pulse ha consegnato il messaggio.")
 
@@ -50,6 +57,10 @@ defmodule PulseExample.TaoServer do
   @moduledoc false
   use Spectre.Server
 
+  @doc "Replies with the research topic and the sender authenticated by Pulse."
+  @spec handle_flow({:inbox, :research}, Spectre.Input.t(), Spectre.Context.t()) ::
+          Spectre.Context.t()
+  @impl Spectre.Server
   def handle_flow({:inbox, :research}, input, ctx),
     do: respond(ctx, "Tao ha ricevuto da #{input.meta.pulse.from} il tema #{input.text}.")
 end
@@ -77,9 +88,10 @@ defmodule PulseExample.Demo do
   alias Spectre.Server.GAM.Managed
 
   @doc "Starts both agents, approves the send and checks the local delivery."
+  @spec run() :: :ok
   def run do
     {:ok, tao} = Server.start_link(agent: Tao, consumer: self())
-    {:ok, _endpoint} = Local.subscribe(Tao, inbound: [agent_server: tao])
+    {:ok, endpoint} = Local.subscribe(Tao, inbound: [agent_server: tao])
 
     {:ok, anna} =
       Server.start_link(
@@ -97,6 +109,7 @@ defmodule PulseExample.Demo do
       "Tao ha ricevuto da spectre://example/anna il tema nautical market." = message = reply(tao)
       IO.puts("3. #{message}")
     after
+      DynamicSupervisor.terminate_child(Spectre.Pulse.Local.Supervisor, endpoint)
       GenServer.stop(anna)
       GenServer.stop(tao)
     end

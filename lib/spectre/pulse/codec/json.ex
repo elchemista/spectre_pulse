@@ -13,7 +13,7 @@ defmodule Spectre.Pulse.Codec.JSON do
   alias Spectre.Pulse.Options
   alias Spectre.Pulse.Protocol
 
-  @doc false
+  @doc "Serializes a validated envelope within the configured JSON wire size limit."
   @spec encode(Envelope.t(), keyword()) :: {:ok, binary()} | {:error, Error.t()}
   @impl Spectre.Pulse.Codec
   def encode(%Envelope{} = envelope, opts) do
@@ -41,7 +41,7 @@ defmodule Spectre.Pulse.Codec.JSON do
     end
   end
 
-  @doc false
+  @doc "Decodes a JSON envelope and preserves the message ID supplied on the wire."
   @spec decode(term(), keyword()) :: {:ok, Envelope.t()} | {:error, Error.t()}
   @impl Spectre.Pulse.Codec
   def decode(encoded, opts) when is_binary(encoded) do
@@ -63,7 +63,8 @@ defmodule Spectre.Pulse.Codec.JSON do
 
   defp decode_envelope(encoded, _max_bytes, opts) do
     case decode_json(encoded) do
-      {:ok, map} when is_map(map) -> Envelope.new(map, opts)
+      {:ok, %{"id" => _} = map} -> Envelope.new(map, opts)
+      {:ok, map} when is_map(map) -> {:error, Error.not_sent(:codec, :missing_envelope_id)}
       {:ok, value} -> {:error, Error.not_sent(:codec, {:json_envelope_not_object, value})}
       {:error, reason} -> {:error, Error.not_sent(:codec, {:json_decode_failed, reason})}
     end

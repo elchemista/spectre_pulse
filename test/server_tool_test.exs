@@ -242,12 +242,23 @@ defmodule Spectre.Pulse.ServerToolTest do
 
   test "invalid tool requests and receipts cannot become successful portable results" do
     assert {:error, :invalid_pulse_tool_request} = ServerTool.prepare(:send, [], %{})
+    assert {:error, :invalid_pulse_tool_request} = ServerTool.prepare(:send, [%{}], %{})
+    assert {:error, :invalid_pulse_tool_request} = ServerTool.prepare(:send, [%{}], %{agent: nil})
+    assert {:error, :invalid_pulse_tool_request} = ServerTool.invoke(:contacts, %{}, %{})
     assert {:error, :invalid_pulse_tool_result} = ServerTool.project(:send, :unexpected)
 
     assert {:error, %{outcome: :not_sent}} =
              ServerTool.prepare(:send, [%{to: "invalid", payload: %{type: "support.message"}}], %{
                agent: DeliveryAgent
              })
+
+    assert {:error, :definitive_no_effect, %{message: ":invalid_pulse_tool_request"}} =
+             ServerTool.execute_effect(:send, :invalid, %{
+               agent: DeliveryAgent,
+               command_id: Spectre.Identity.uuid7()
+             })
+
+    refute_received {:pulse_delivery_attempt, _}
 
     id = Spectre.Identity.uuid7()
     receipt = Receipt.accepted(id, via: :fixture, route_id: self())

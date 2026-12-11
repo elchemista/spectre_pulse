@@ -16,10 +16,36 @@ defmodule Spectre.Pulse.GIP do
 
   @default_max_packet_bytes 256_000
 
+  @typedoc "A configured mapping between a Pulse address and the peer's GIP domain."
   @type endpoint :: %{address: String.t(), domain: String.t()}
+
+  @typedoc "An intake acknowledgement, exact signed observation bytes, or an exchange error."
   @type result :: {:ok, :accepted | binary()} | {:error, term()}
+
+  @typedoc "An already constructed envelope or its decoded wire fields."
+  @type incoming :: Envelope.t() | map()
+
+  @typedoc "Sender and target identities independently verified or resolved by the host."
+  @type context :: InboundContext.t() | map() | keyword()
+
+  @typedoc "A reply and its trusted context, or a transport error."
   @type authenticated_reply ::
-          {:ok, Envelope.t(), InboundContext.t() | map()} | {:error, term()}
+          {:ok, incoming(), context()} | {:error, term()}
+
+  @typedoc "Options that identify the endpoints and describe their pinned GIP packets."
+  @type common_option ::
+          {:local, endpoint()}
+          | {:peer, endpoint()}
+          | {:max_packet_bytes, pos_integer()}
+          | {:inspect_packet, (binary() -> {:ok, map()} | {:error, term()})}
+          | {:interaction, (String.t() -> :query | :request | nil)}
+
+  @typedoc "Caller options, including the host's authenticated round-trip function."
+  @type exchange_option ::
+          common_option() | {:round_trip, (Envelope.t() -> authenticated_reply())}
+
+  @typedoc "Receiver options, including the host's signed-packet gateway function."
+  @type dispatch_option :: common_option() | {:dispatch, (binary() -> result())}
 
   @doc """
   Sends an ExGIP transport exchange through the host's authenticated round trip.
@@ -29,8 +55,13 @@ defmodule Spectre.Pulse.GIP do
   reference as `:query` or `:request`. `:round_trip` takes the envelope and
   returns the reply plus context from the authenticating transport. Each call
   creates a new Pulse exchange. A transport-level retry should reuse that envelope.
+
+  Only a correlated reply can acknowledge intake or report an unavailable
+  observation. If a host callback raises, throws, or exits, the error names
+  the callback phase. Recover the GIP outcome through the original request
+  handle when delivery may already have taken place.
   """
-  @spec exchange(binary(), keyword()) :: result()
+  @spec exchange(binary(), [exchange_option()]) :: result()
   def exchange(packet, opts) do
     with {:ok, local, peer} <- endpoints(opts),
          {:ok, limit} <- packet_limit(opts),
@@ -44,9 +75,9 @@ defmodule Spectre.Pulse.GIP do
              to: peer.address,
              act: act,
              payload: %{type: type, data: encoded_packet(packet)}
-           ) do
-      round_trip.(outgoing)
-      |> check_reply(outgoing, document, local, peer, limit, opts)
+           ),
+         {:ok, reply} <- invoke(round_trip, :round_trip, outgoing) do
+      check_reply(reply, outgoing, document, local, peer, limit, opts)
     end
   end
 
@@ -56,9 +87,11 @@ defmodule Spectre.Pulse.GIP do
   The host supplies `:dispatch`, a one-argument function with the gateway's
   exchange semantics. Context must come from the authenticating transport and
   name the verified sender and local Pulse target. This API returns an envelope
-  ready for the host to send over the authenticated return channel.
+  ready for the host to send over the authenticated return channel. Supply the
+  original envelope ID when passing a decoded map. Only packets whose sender,
+  recipient and interaction agree with the envelope reach the gateway.
   """
-  @spec dispatch(Envelope.t() | map(), InboundContext.t() | map(), keyword()) ::
+  @spec dispatch(incoming(), context(), [dispatch_option()]) ::
           {:ok, Envelope.t()} | {:error, term()}
   def dispatch(incoming, context, opts) do
     with {:ok, local, peer} <- endpoints(opts),
@@ -69,10 +102,9 @@ defmodule Spectre.Pulse.GIP do
          {:ok, packet} <- decode_packet(incoming.payload, limit),
          {:ok, document} <- inspect_packet(packet, peer, local, opts),
          {:ok, type, act} <- request_kind(document, opts),
-         :ok <- matches_kind(incoming, type, act) do
-      packet
-      |> packet_dispatch.()
-      |> build_reply(incoming, document, local, peer, limit, opts)
+         :ok <- matches_kind(incoming, type, act),
+         {:ok, result} <- invoke(packet_dispatch, :dispatch, packet) do
+      build_reply(result, incoming, document, local, peer, limit, opts)
     end
   end
 
@@ -104,9 +136,16 @@ defmodule Spectre.Pulse.GIP do
     end
   end
 
+  defp invoke(callback, phase, argument) do
+    {:ok, callback.(argument)}
+  catch
+    _, _ -> {:error, {:gip_callback_failed, phase}}
+  end
+
   defp inspect_packet(packet, from, to, opts) do
-    with {:ok, inspect_packet} <- callback(opts, :inspect_packet) do
-      case inspect_packet.(packet) do
+    with {:ok, inspect_packet} <- callback(opts, :inspect_packet),
+         {:ok, result} <- invoke(inspect_packet, :inspect_packet, packet) do
+      case result do
         {:ok, %{"from" => sender, "to" => recipient} = packet_document}
         when sender == from.domain and recipient == to.domain ->
           {:ok, packet_document}
@@ -128,8 +167,9 @@ defmodule Spectre.Pulse.GIP do
 
   defp request_kind(%{"type" => "request", "capability" => capability}, opts)
        when is_binary(capability) do
-    with {:ok, interaction} <- callback(opts, :interaction) do
-      case interaction.(capability) do
+    with {:ok, interaction} <- callback(opts, :interaction),
+         {:ok, result} <- invoke(interaction, :interaction, capability) do
+      case result do
         act when act in [:request, :query] -> {:ok, "gip.request", act}
         _ -> {:error, :unknown_gip_interaction}
       end
@@ -139,7 +179,8 @@ defmodule Spectre.Pulse.GIP do
   defp request_kind(_, _), do: {:error, :unsupported_gip_packet}
 
   defp authenticated(envelope, context, from, to) do
-    with {:ok, envelope} <- Envelope.new(envelope),
+    with true <- is_map(envelope) and (is_map_key(envelope, :id) or is_map_key(envelope, "id")),
+         {:ok, envelope} <- Envelope.new(envelope),
          {:ok, identity} <- InboundContext.normalize(context),
          true <- identity.authenticated_identity == from.address and envelope.from == from.address,
          true <- identity.target_identity == to.address and envelope.to == to.address do

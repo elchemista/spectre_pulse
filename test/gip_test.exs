@@ -147,6 +147,56 @@ defmodule Spectre.Pulse.GIPTest do
              GIP.dispatch(bogus, context(@source, @target), receiver)
   end
 
+  test "decoded wire envelopes must carry the original message ID" do
+    receiver =
+      options(@target, @source, dispatch: fn _ -> flunk("request without ID dispatched") end)
+
+    no_id = incoming(proposal()) |> Envelope.to_wire() |> Map.delete("id")
+
+    for request <- [no_id, nil] do
+      assert {:error, :pulse_authentication_mismatch} =
+               GIP.dispatch(request, context(@source, @target), receiver)
+    end
+
+    round_trip = fn request ->
+      reply = replied(request, "gip.accepted", %{"accepted" => true})
+      {:ok, reply |> Envelope.to_wire() |> Map.delete("id"), context(@target, @source)}
+    end
+
+    assert {:error, :pulse_authentication_mismatch} =
+             GIP.exchange(proposal(), options(@source, @target, round_trip: round_trip))
+  end
+
+  test "a crashing packet inspector or capability classifier is a receiver error" do
+    callbacks = [
+      inspect_packet: fn _ -> raise ArgumentError, "private decoder diagnostics" end,
+      interaction: fn "different.capability@1.0" -> :query end
+    ]
+
+    for {phase, failing} <- callbacks do
+      receiver =
+        options(@target, @source, [
+          {phase, failing},
+          {:dispatch, fn _ -> flunk("invalid preparation reached the gateway") end}
+        ])
+
+      assert {:error, {:gip_callback_failed, ^phase}} =
+               GIP.dispatch(incoming(proposal()), context(@source, @target), receiver)
+    end
+  end
+
+  test "a callback failure can never acknowledge intake or report a missing observation" do
+    receiver = options(@target, @source, dispatch: fn _ -> exit(:gateway_unavailable) end)
+
+    assert {:error, {:gip_callback_failed, :dispatch}} =
+             GIP.dispatch(incoming(proposal()), context(@source, @target), receiver)
+
+    caller = options(@source, @target, round_trip: fn _ -> throw(:connection_lost) end)
+
+    assert {:error, {:gip_callback_failed, :round_trip}} =
+             GIP.exchange(proposal(), caller)
+  end
+
   defp options(local, peer, overrides) do
     [
       local: local,

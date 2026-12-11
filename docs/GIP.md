@@ -28,6 +28,12 @@ client = ExGIP.Client.new(caller_gateway, {Spectre.Pulse.GIP, options})
 
 The receiver calls `Spectre.Pulse.GIP.dispatch/3` after authenticating the inbound channel and resolving its target. It can reuse the packet inspector and the interaction classification. Set `local: receiver`, `peer: sender` and `dispatch: &ExGIP.dispatch(receiver_gateway, &1)`. It returns an envelope to send over the authenticated return channel. ExGIP checks the signed endpoint identities and applies its current authority. The `inspect_packet` callback only reads the fields needed to correlate the exchange.
 
+Preserve the original Pulse envelope ID when decoding or forwarding a message.
+If a host callback raises, throws, or exits, the bridge returns
+`{:error, {:gip_callback_failed, phase}}` with the callback name. An error in
+`:dispatch` or `:round_trip` can follow a completed delivery. Keep the GIP
+request handle and use it to recover the outcome.
+
 ## Envelope mapping
 
 | Payload type | Pulse act | Payload data |

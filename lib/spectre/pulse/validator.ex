@@ -11,7 +11,7 @@ defmodule Spectre.Pulse.Validator do
   alias Spectre.Pulse.Protocol
 
   @version Protocol.version()
-  @uuid_pattern ~r/^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+  @uuid_pattern ~r/\A[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/
 
   @doc "Validates every controlled field in an envelope."
   @spec validate(Envelope.t(), keyword()) :: {:ok, Envelope.t()} | {:error, Error.t()}
