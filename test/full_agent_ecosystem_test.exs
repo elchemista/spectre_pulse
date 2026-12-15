@@ -382,13 +382,13 @@ defmodule Spectre.Pulse.FullAgentEcosystemTest do
     assert Enum.map(Definition.fetch!(Stack).installations, fn installation ->
              {installation.package.id, installation.package.version}
            end) == [
-             prism: "0.1.1",
-             kinetic: "0.2.0",
-             mnemonic: "0.2.0",
-             directive: "0.2.0",
-             lens: "0.2.1",
-             beam: "0.1.1",
-             pulse: "0.1.2"
+             prism: app_version(:spectre_prism),
+             kinetic: app_version(:spectre_kinetic),
+             mnemonic: app_version(:spectre_mnemonic),
+             directive: app_version(:spectre_directive),
+             lens: app_version(:spectre_lens),
+             beam: app_version(:spectre_beam),
+             pulse: app_version(:spectre_pulse)
            ]
 
     assert {:ok, stack_runtime} =
@@ -419,4 +419,6 @@ defmodule Spectre.Pulse.FullAgentEcosystemTest do
 
     GenServer.stop(stack_runtime)
   end
+
+  defp app_version(app), do: app |> Application.spec(:vsn) |> List.to_string()
 end
